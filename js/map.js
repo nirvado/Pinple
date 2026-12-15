@@ -1,6 +1,7 @@
 // 지도 어댑터: Google Maps 키가 있으면 구글 지도 + Places, 없으면 OpenStreetMap(Leaflet) + Nominatim/Overpass
 const MapView = (() => {
   let impl = null;
+  let clickCb = null;
   const DEFAULT = { lat: 37.5665, lng: 126.978 };
 
   // ---------- 공통: OSM 검색 ----------
@@ -42,8 +43,22 @@ const MapView = (() => {
       maxZoom: 19, attribution: '&copy; OpenStreetMap'
     }).addTo(map);
     let layer = L.layerGroup().addTo(map);
+    const pop = L.popup({ maxWidth: 280 });
+    map.on('click', async e => {
+      if (!clickCb) return;
+      const { lat, lng } = e.latlng;
+      try {
+        const p = new URLSearchParams({ lat, lon: lng, format: 'jsonv2', zoom: '18', 'accept-language': 'ko', extratags: '1' });
+        const x = await fetch('https://nominatim.openstreetmap.org/reverse?' + p).then(r => r.json());
+        if (!x || !x.name) return;
+        clickCb({ name: x.name, address: x.display_name || '', lat: +x.lat, lng: +x.lon, placeId: 'osm:' + (x.osm_type || '').charAt(0).toUpperCase() + x.osm_id,
+          types: [x.category, x.type, x.extratags?.cuisine || ''].filter(Boolean) });
+      } catch (err) { console.warn(err); }
+    });
     return {
       kind: 'osm',
+      popup(pos, html) { pop.setLatLng([pos.lat, pos.lng]).setContent(html).openOn(map); },
+      closePopup() { map.closePopup(); },
       setCenter(c, z = 13) { map.setView([c.lat, c.lng], z); },
       draw({ markers = [], lines = [] }) {
         layer.clearLayers();
@@ -92,8 +107,19 @@ const MapView = (() => {
       name: p.displayName, address: p.formattedAddress || '', lat: p.location.lat(), lng: p.location.lng(),
       placeId: p.id, types: [p.primaryType, ...(p.types || [])].filter(Boolean), rating: p.rating
     });
+    map.addListener('click', async e => {
+      if (!e.placeId || !clickCb) return;
+      e.stop();
+      try {
+        const p = new Place({ id: e.placeId, requestedLanguage: 'ko' });
+        await p.fetchFields({ fields: FIELDS });
+        clickCb(conv(p));
+      } catch (err) { console.warn(err); }
+    });
     return {
       kind: 'google',
+      popup(pos, html) { info.setContent(html); info.setPosition(pos); info.open({ map }); },
+      closePopup() { info.close(); },
       setCenter(c, z = 13) { map.setCenter(c); map.setZoom(z); },
       draw({ markers = [], lines = [] }) {
         objs.forEach(o => o.setMap(null));
@@ -169,6 +195,9 @@ const MapView = (() => {
     setCenter: (c, z) => impl?.setCenter(c, z),
     center: () => impl?.center() || DEFAULT,
     invalidate: () => impl?.invalidate(),
+    onPlaceClick(cb) { clickCb = cb; },
+    popup: (pos, html) => impl?.popup(pos, html),
+    closePopup: () => impl?.closePopup(),
     async search(q, near) {
       try { return await impl.search(q, near); }
       catch (e) { console.warn(e); if (impl.kind === 'google') return osmSearch(q, near); throw e; }

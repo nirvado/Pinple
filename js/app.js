@@ -444,6 +444,22 @@
   }
   document.addEventListener('focusout', () => setTimeout(() => { if (ui.pendingRender) render(); }, 50));
 
+  // ---------- 지도에서 장소 눌러 담기 ----------
+  const FOOD_RE = /restaurant|cafe|coffee|bakery|bar|pub|food|meal|dessert|ice_cream|pastry|confectionery|fast_food|steak|sushi|ramen|izakaya/i;
+  function mapPickHtml(r) {
+    const food = (r.types || []).some(t => FOOD_RE.test(t));
+    const c = food ? FOOD.classify(r.name, r.types || []) : null;
+    const ex = Object.values(S().places).find(p => p.placeId && p.placeId === r.placeId);
+    return `<div class="mappick"><b style="font-size:15px">${esc(r.name)}</b>${r.rating ? ` <span class="small">⭐ ${r.rating}</span>` : ''}
+      <div class="small muted" style="margin:2px 0 8px">${esc((r.address || '').slice(0, 70))}${c ? ` · ${FOOD.MAINS[c.main].icon || ''} ${FOOD.MAINS[c.main].label}${c.sub ? ' · ' + esc(c.sub) : ''}` : ''}</div>
+      ${ex ? `<div class="small" style="margin-bottom:6px">✅ 이미 <b>${ex.kind === 'food' ? '맛집 후보' : '가고 싶은 곳'}</b>에 있어요</div>` : ''}
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn sm ${food ? 'pri' : ''}" data-action="mapAdd" data-kind="food">🍽️ 맛집 후보</button>
+        <button class="btn sm ${food ? '' : 'pri'}" data-action="mapAdd" data-kind="spot">📍 가고 싶은 곳</button>
+        <a class="btn sm" href="${U.gmapsLink(r)}" target="_blank" rel="noopener">구글맵</a></div></div>`;
+  }
+  MapView.onPlaceClick(r => { ui.mapPick = r; MapView.popup(r, mapPickHtml(r)); });
+
   // ---------- 장소 추가 ----------
   function newPlace(r, kind) {
     const exists = Object.values(S().places).find(p => p.placeId && p.placeId === r.placeId && p.kind === kind);
@@ -460,6 +476,13 @@
   const A = {
     tab(d) { ui.tab = d.tab; localStorage.setItem('tp_tab', ui.tab); $('#panel').scrollTop = 0; render(); setTimeout(() => MapView.invalidate(), 50); },
     closeModal,
+    mapAdd(d) {
+      const r = ui.mapPick; if (!r) return;
+      const p = newPlace(r, d.kind);
+      MapView.closePopup();
+      if (p) toast(d.kind === 'food' ? `맛집 후보에 추가: ${FOOD.MAINS[p.foodMain].label}${p.foodSub ? ' · ' + p.foodSub : ''}` : '가고 싶은 곳에 추가했어요');
+      render();
+    },
     async search(d) {
       const ctx = d.ctx;
       const q = ($('#q_' + ctx)?.value || '').trim();
