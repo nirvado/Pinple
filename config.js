@@ -5,7 +5,7 @@ window.TRIP_CONFIG = {
   // Google Maps JavaScript API 키 (Maps JavaScript API + Places API (New) 사용 설정)
   googleMapsApiKey: "",
   // Firebase Realtime Database 주소 예) https://my-trip-default-rtdb.asia-southeast1.firebasedatabase.app
-  firebaseDbUrl: "",
+  firebaseDbUrl: "https://pinple-a3daf-default-rtdb.asia-southeast1.firebasedatabase.app",
   // 카카오 JavaScript 키 (카카오톡 공유 버튼용, 없으면 휴대폰 공유창 사용)
   kakaoJsKey: ""
 };
