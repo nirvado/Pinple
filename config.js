@@ -11,5 +11,5 @@ window.TRIP_CONFIG = {
   // Firebase 웹 API 키 (소셜 여행 모집 글쓰기·참여의 익명 로그인용)
   firebaseApiKey: "AIzaSyCBeHInivv0pd-L0Jyp_4dZOs_KGy1t4uc",
   // Google OAuth 웹 클라이언트 ID (Gmail에서 예약 메일 자동 불러오기용, 없으면 붙여넣기·.eml만 사용)
-  googleClientId: ""
+  googleClientId: "325023392446-0s512tubfqe1c21fv7egf31q3ogv2dte.apps.googleusercontent.com"
 };
