@@ -65,7 +65,13 @@ const FOOD = (() => {
   function classify(name, tags = []) {
     const hay = [norm(name), ...tags.map(norm)];
     const has = k => hay.some(h => h === k || h.includes(k.toLowerCase()));
-    for (const [sub, main, keys] of SUBS) if (keys.some(has)) return { main, sub };
+    // 구글 장소 종류에 나라별 음식이 있으면 그걸 대분류로 우선 (예: 게 요리 + japanese_restaurant → 일식·해산물)
+    const T = tags.map(t => String(t).toLowerCase());
+    const TYPE_MAIN = [['japanese', ['japanese_restaurant', 'sushi_restaurant', 'ramen_restaurant', 'japanese']], ['chinese', ['chinese_restaurant', 'chinese']], ['korean', ['korean_restaurant', 'korean']],
+      ['western', ['italian_restaurant', 'french_restaurant', 'american_restaurant', 'steak_house', 'pizza_restaurant', 'spanish_restaurant', 'greek_restaurant', 'mediterranean_restaurant', 'italian', 'french', 'pizza']],
+      ['asian', ['thai_restaurant', 'vietnamese_restaurant', 'indian_restaurant', 'indonesian_restaurant', 'thai', 'vietnamese', 'indian']]];
+    const tm = (TYPE_MAIN.find(([, ks]) => ks.some(k => T.includes(k))) || [])[0];
+    for (const [sub, main, keys] of SUBS) if (keys.some(has)) return { main: tm && ['korean', 'western', 'asian', 'japanese', 'chinese'].includes(main) && tm !== main ? tm : main, sub };
     for (const [main, keys] of MAIN_KEYS) if (keys.some(has)) return { main, sub: '' };
     return { main: 'etc', sub: '' };
   }
