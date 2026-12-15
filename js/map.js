@@ -137,7 +137,7 @@ const MapView = (() => {
         const { places } = await Place.searchNearby({
           fields: FIELDS, language: 'ko', maxResultCount: 20, rankPreference: 'POPULARITY',
           locationRestriction: { center: c, radius },
-          includedTypes: ['restaurant', 'cafe', 'coffee_shop', 'bakery', 'dessert_shop']
+          includedPrimaryTypes: ['restaurant', 'cafe', 'coffee_shop', 'bakery', 'dessert_shop', 'ramen_restaurant', 'sushi_restaurant', 'japanese_restaurant', 'korean_restaurant', 'chinese_restaurant', 'italian_restaurant', 'pizza_restaurant', 'hamburger_restaurant', 'seafood_restaurant', 'steak_house', 'barbecue_restaurant', 'fast_food_restaurant', 'pastry_shop', 'ice_cream_shop', 'brunch_restaurant', 'thai_restaurant', 'vietnamese_restaurant', 'indian_restaurant', 'french_restaurant']
         });
         return (places || []).map(conv);
       }
