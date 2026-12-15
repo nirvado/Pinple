@@ -24,6 +24,24 @@
 - 동선 중간에 점심·카페, 마지막에 저녁을 가까운 맛집 후보(점수 높은 곳 우선)로 넣음
 - 이동 시간은 직선거리로 추정 (1.2km 이하 도보, 그 이상 대중교통). 실제 길찾기는 "구글맵 길찾기" 버튼으로.
 
+## 예약 메일 불러오기 (1단계 탭)
+- **Gmail에서 찾기**: 설정에 `googleClientId`가 있으면 구글 로그인 후 최근 예약·항공권·입장권 메일을 읽어 와요 (읽기 전용).
+- **메일 붙여넣기 / .eml 파일**: 누구나 쓸 수 있어요. 메일 본문을 통째로 붙여넣으면 됩니다.
+- 호텔 → 숙소(체크인·아웃, 금액은 비용에 자동 기록), 항공편 → 항공편 카드, 박물관·미술관·공연·식당 → 시간이 고정된 ⭐ 일정으로 들어가요.
+- 항공사·예약 사이트 메일에 들어 있는 구조화 정보(schema.org)를 먼저 읽고, 없으면 본문에서 날짜·시간·예약번호를 찾아요. 넣기 전에 확인창에서 고칠 수 있어요.
+
+## 항공편과 루트
+- 여행지에 **도착하는 편**이 있는 날은 도착 1시간 뒤 공항에서 일정이 시작돼요.
+- 여행지에서 **떠나는 편**이 있는 날은 출발 2시간 30분 전에 공항에 도착하도록 일정이 끝나요 (저녁 생략).
+- 예약 시간이 있는 곳은 추천 루트에서 그 시간에 맞춰 들어가고, 늦으면 경고가 떠요.
+
+## 🌏 소셜 여행 (8번째 탭)
+- **동행 구해요 / 레이드 모집 / 단체 모집** 세 가지 글. 모든 Pinple 사용자에게 보여요.
+- 단체 모집: 최소 인원·최대 인원·정가·단체가·마감 시각을 정하면 참여 인원이 실시간으로 올라가고 "몇 명 더" 진행 막대가 보여요.
+- 알리기: 카카오톡(또는 휴대폰 공유창), X, 페이스북, 밴드, 스레드, 링크 복사. 링크(`#social=글번호`)로 들어오면 바로 그 글이 열려요.
+- "내 일정에 넣기"로 모집 장소·시간을 가족 여행의 고정 일정으로 넣을 수 있어요.
+- Firebase 익명 로그인으로 글쓴이만 수정·마감·삭제하고, 참여는 본인 것만, 마감 뒤엔 참여 불가 (보안 규칙은 아래).
+
 ## 설정 (config.js)
 
 아무 설정 없이도 동작합니다. 다만 그 상태에서는 **지도는 OpenStreetMap**, **저장은 각자 기기**에만 됩니다.
@@ -40,6 +58,25 @@
 4. 데이터 탭 위쪽의 주소(`https://...firebasedatabase.app`)를 `config.js`의 `firebaseDbUrl`에 넣기
 
 > 링크(여행 ID)를 아는 사람은 누구나 그 여행을 보고 고칠 수 있어요. 가족 단톡방에만 공유하세요.
+
+
+#### 소셜 여행까지 쓰는 보안 규칙
+Authentication → 로그인 방법 → **익명** 사용 설정 후, 규칙에 `social` 부분을 넣으세요.
+```json
+{
+  "rules": {
+    "trips": { "$trip": { ".read": true, ".write": true } },
+    "social": { "posts": { ".read": true, "$post": {
+      ".write": "auth != null && (!data.exists() ? newData.child('owner').val() === auth.uid : data.child('owner').val() === auth.uid)",
+      ".validate": "newData.hasChildren(['title', 'type', 'owner', 'createdAt']) && newData.child('title').isString() && newData.child('title').val().length <= 80 && newData.child('owner').val() === (data.exists() ? data.child('owner').val() : auth.uid)",
+      "members": { "$uid": {
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (data.parent().parent().child('closed').val() !== true && (!data.parent().parent().child('deadline').exists() || data.parent().parent().child('deadline').val() == 0 || data.parent().parent().child('deadline').val() > now)))",
+        ".validate": "newData.hasChildren(['name', 'count']) && newData.child('name').isString() && newData.child('name').val().length <= 20 && newData.child('count').isNumber() && newData.child('count').val() >= 1 && newData.child('count').val() <= 20"
+      } } } } }
+  }
+}
+```
+`firebaseApiKey`는 Google Cloud 콘솔 → 사용자 인증 정보의 "Browser key (auto created by Firebase)" 값이에요.
 
 ### 2. 구글 지도: Google Maps API 키 (선택)
 

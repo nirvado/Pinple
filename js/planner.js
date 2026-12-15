@@ -96,9 +96,10 @@ const Planner = (() => {
   }
 
   // 숙소에서 출발→돌아오는 순서 최적화
-  function orderRoute(base, pts) {
+  function orderRoute(base, pts, endPt) {
     if (pts.length < 2) return pts.slice();
     const start = base || pts[0];
+    const fin = endPt === undefined ? base : endPt;
     const left = pts.slice(), out = [];
     let cur = start;
     while (left.length) {
@@ -110,7 +111,7 @@ const Planner = (() => {
     const len = arr => {
       let s = U.dist(start, arr[0]);
       for (let i = 1; i < arr.length; i++) s += U.dist(arr[i - 1], arr[i]);
-      return s + (base ? U.dist(arr[arr.length - 1], start) : 0);
+      return s + (fin ? U.dist(arr[arr.length - 1], fin) : 0);
     };
     let improved = true, guard = 0;
     while (improved && guard++ < 50) {
@@ -135,6 +136,53 @@ const Planner = (() => {
     return best;
   }
 
+  // 그날 항공편: 도착편이면 공항에서 시작, 출발편이면 공항에서 끝
+  function flightsOn(st, date) {
+    const fs = Object.values(st.flights || {}).filter(f => f.airport && f.airport.lat);
+    return {
+      inF: date ? fs.find(f => f.dir === 'in' && (f.arr || '').slice(0, 10) === date) : null,
+      outF: date ? fs.find(f => f.dir === 'out' && (f.dep || '').slice(0, 10) === date) : null
+    };
+  }
+  const hmOf = iso => U.parseHm((iso || '').slice(11, 16));
+  function dayFrame(st, date, startTime) {
+    const hotel = baseFor(st, date);
+    const { inF, outF } = flightsOn(st, date);
+    const start = inF ? { ...inF.airport, name: '✈️ ' + inF.airport.name + ' 도착 (' + inF.no + ')', airport: true } : hotel;
+    const end = outF ? { ...outF.airport, name: '✈️ ' + outF.airport.name + ' 출발 (' + outF.no + ')', airport: true } : hotel;
+    let t0 = U.parseHm(startTime || '09:30');
+    if (inF) t0 = Math.max(t0, hmOf(inF.arr) + 60); // 입국·짐 찾기 1시간
+    const limit = outF ? hmOf(outF.dep) - 150 : 21 * 60; // 출국 2시간 30분 전 공항 도착
+    return { hotel, start, end, t0, limit, inF, outF };
+  }
+  const fixedOf = (p, date) => p && p.booking && p.booking.date && p.booking.date === date && p.booking.time ? U.parseHm(p.booking.time) : null;
+
+  // 항목 목록의 도착 시각 계산
+  function timeline(st, date, items, startTime) {
+    const fr = dayFrame(st, date, startTime);
+    let t = fr.t0, prev = fr.start, km = 0;
+    const rows = items.map((it, i) => {
+      const p = it.placeId ? st.places[it.placeId] : null;
+      const d = p && prev ? U.dist(prev, p) : 0;
+      if (p) { km += d; t += U.travelMin(d); }
+      const ml = it.meal || (it.free || '').slice(0, 2);
+      if (ml === '점심' && t < 11 * 60 + 30) t = 11 * 60 + 30;
+      if (ml === '저녁' && t < 17 * 60 + 30) t = 17 * 60 + 30;
+      const fx = fixedOf(p, date);
+      const early = fx !== null && t < fx;
+      if (early) t = fx;
+      const stay = Number(it.stay) || Number(p?.booking?.durationMin) || Number(p?.durationMin) || (isSnack(p) ? 40 : isFood(p) ? 70 : it.free ? 60 : 90);
+      const row = { it, i, p, arrive: t, leave: t + stay, travelKm: p ? d : 0, fixed: fx, late: fx !== null && t > fx + 5 };
+      t += stay;
+      if (p) prev = p;
+      return row;
+    });
+    const back = prev && fr.end && (prev.lat !== fr.end.lat || prev.lng !== fr.end.lng) ? U.dist(prev, fr.end) : 0;
+    km += back;
+    const end = t + U.travelMin(back);
+    return { ...fr, base: fr.start, endPt: fr.end, rows, km, back, end, tooLate: fr.outF ? end > fr.limit : false };
+  }
+
   const STRATEGIES = {
     votes: { name: '👍 투표 우선', desc: '많이 찬성한 곳을 최대한 넣은 일정', pace: 4, minScore: 1, scoreW: 1.2, distW: 0 },
     compact: { name: '🧭 이동 최소', desc: '가까운 곳끼리 묶어 이동을 줄인 일정', pace: 4, minScore: 0, scoreW: 0.3, distW: 0.25 },
@@ -150,17 +198,25 @@ const Planner = (() => {
     const bases = dlist.map(d => baseFor(st, d));
     const center = centroid(bases.filter(Boolean)) || centroid(all) || { lat: 0, lng: 0 };
 
+    // 예약된(시간 고정) 장소는 그 날짜에 미리 배정
+    const fixedByDay = dlist.map(d => all.filter(p => d && fixedOf(p, d) !== null));
+    const fixedIds = new Set(fixedByDay.flat().map(p => p.id));
+    const frames = dlist.map(d => dayFrame(st, d, opts.startTime));
+    const hasFlights = Object.keys(st.flights || {}).length > 0;
     const caps = dlist.map((d, i) => {
       let c = S.pace;
-      if (dlist.length > 2 && (i === 0 || i === dlist.length - 1)) c = Math.max(1, c - 2); // 도착·출발일은 가볍게
-      return c;
+      const fr = frames[i];
+      if (fr.inF || fr.outF) c = Math.min(c, Math.max(0, Math.floor((fr.limit - fr.t0) / 150)));
+      else if (!hasFlights && dlist.length > 2 && (i === 0 || i === dlist.length - 1)) c = Math.max(1, c - 2); // 도착·출발일은 가볍게
+      c -= fixedByDay[i].filter(p => !isFood(p)).length;
+      return Math.max(0, c);
     });
     const total = caps.reduce((a, b) => a + b, 0);
 
-    let spots = all.filter(p => !isFood(p) && (p.mustGo || p._score >= S.minScore));
+    let spots = all.filter(p => !isFood(p) && !fixedIds.has(p.id) && (p.mustGo || p._score >= S.minScore));
     if (spots.length < Math.min(total, all.filter(p => !isFood(p)).length) && S.minScore > 0) {
       // 투표가 적으면 0점짜리도 후보로
-      spots = all.filter(p => !isFood(p) && p._score >= 0);
+      spots = all.filter(p => !isFood(p) && !fixedIds.has(p.id) && p._score >= 0);
     }
     if (strategyKey === 'compact' && spots.length > 3) {
       // 멀리 떨어져 있고 점수가 평범한 곳은 빼서 이동을 줄임
@@ -205,32 +261,43 @@ const Planner = (() => {
     });
 
     refine(dayGroups, caps);
-    const foods = all.filter(isFood).filter(f => f._score >= 0).sort((a, b) => b._score - a._score);
+    const foods = all.filter(isFood).filter(f => f._score >= 0 && !fixedIds.has(f.id)).sort((a, b) => b._score - a._score);
     const used = new Set();
     const planDays = dlist.map((date, di) => {
-      const base = bases[di];
+      const fr = frames[di];
+      const base = fr.start, endPt = fr.end;
       const g = dayGroups[di];
-      const route = orderRoute(base, g);
+      const route = orderRoute(base, g, endPt);
       const items = [];
-      const lunchAt = Math.ceil(route.length / 2);
+      const lunchAt = route.length === 1 ? 1 : Math.ceil(route.length / 2);
+      const addLunch = (prev, next) => {
+        const f = prev ? pickFood(foods, used, prev, next || prev, false, S.scoreW) : null;
+        if (f) { used.add(f.id); items.push({ placeId: f.id, meal: '점심' }); }
+        else items.push({ free: '점심 (자유식)' });
+        const c = prev ? pickFood(foods, used, f || prev, next || prev, true, S.scoreW) : null;
+        if (c && S.pace >= 3) { used.add(c.id); items.push({ placeId: c.id, meal: '카페' }); }
+      };
+      const lunchOk = fr.t0 < 14 * 60 && fr.limit > 12 * 60;
       route.forEach((p, i) => {
-        if (i === lunchAt && route.length) {
-          const prev = route[i - 1] || base, next = p;
-          const f = prev ? pickFood(foods, used, prev, next, false, S.scoreW) : null;
-          if (f) { used.add(f.id); items.push({ placeId: f.id, meal: '점심' }); }
-          else items.push({ free: '점심 (자유식)' });
-          const c = prev ? pickFood(foods, used, f || prev, next, true, S.scoreW) : null;
-          if (c && S.pace >= 3) { used.add(c.id); items.push({ placeId: c.id, meal: '카페' }); }
-        }
+        if (i === lunchAt && lunchOk) addLunch(route[i - 1] || base, p);
         items.push({ placeId: p.id });
       });
+      if (route.length && lunchAt === route.length && lunchOk) addLunch(route[route.length - 1], endPt);
       const last = route[route.length - 1] || base;
       if (last) {
-        const f = pickFood(foods, used, last, base, false, S.scoreW);
+        const f = fr.outF || fr.limit < 19 * 60 ? null : pickFood(foods, used, last, endPt, false, S.scoreW);
         if (f) { used.add(f.id); items.push({ placeId: f.id, meal: '저녁' }); }
-        else if (route.length) items.push({ free: '저녁 (자유식)' });
+        else if (route.length && !fr.outF && fr.limit >= 19 * 60) items.push({ free: '저녁 (자유식)' });
       }
-      if (!route.length && !items.length) items.push({ free: '자유 일정' });
+      // 예약된 곳을 예약 시간에 맞는 자리에 끼워 넣기
+      fixedByDay[di].slice().sort((a, b) => fixedOf(a, date) - fixedOf(b, date)).forEach(p => {
+        const fx = fixedOf(p, date);
+        const rows = timeline(st, date, items, opts.startTime).rows;
+        let at = rows.findIndex(r => r.arrive + 20 > fx);
+        if (at < 0) at = items.length;
+        items.splice(at, 0, { placeId: p.id, booked: true, ...(isFood(p) ? { meal: '예약' } : {}) });
+      });
+      if (!items.length) items.push({ free: fr.inF || fr.outF ? '공항 이동' : '자유 일정' });
       items.forEach(it => { it.memberIds = []; });
       return { date, hotelId: hotelFor(st, date)?.id || null, items };
     });
@@ -244,25 +311,7 @@ const Planner = (() => {
 
   // 일정표 시간 계산
   function schedule(st, plan, day, di) {
-    const base = baseFor(st, day.date);
-    let t = U.parseHm(day.startTime || plan.startTime || '09:30');
-    let prev = base;
-    let km = 0;
-    const rows = day.items.map((it, i) => {
-      const p = it.placeId ? st.places[it.placeId] : null;
-      const d = p && prev ? U.dist(prev, p) : 0;
-      if (p) { km += d; t += U.travelMin(d); }
-      if (it.meal === '점심' && t < 11 * 60 + 30) t = 11 * 60 + 30;
-      if (it.meal === '저녁' && t < 17 * 60 + 30) t = 17 * 60 + 30;
-      const stay = Number(it.stay) || Number(p?.durationMin) || (isSnack(p) ? 40 : isFood(p) ? 70 : it.free ? 60 : 90);
-      const row = { it, i, p, arrive: t, leave: t + stay, travelKm: p ? d : 0, fromStart: i === 0 };
-      t += stay;
-      if (p) prev = p;
-      return row;
-    });
-    const back = prev && base && prev !== base ? U.dist(prev, base) : 0;
-    km += back;
-    return { base, rows, km, end: t + U.travelMin(back), back };
+    return timeline(st, day.date, day.items, day.startTime || plan.startTime || '09:30');
   }
 
   function stats(st, plan) {
@@ -274,5 +323,5 @@ const Planner = (() => {
     return { km, spots, sc };
   }
 
-  return { generate, schedule, stats, score, days, hotelFor, baseFor, STRATEGIES, isFood, isSnack, orderRoute };
+  return { generate, schedule, stats, score, days, hotelFor, baseFor, STRATEGIES, isFood, isSnack, orderRoute, dayFrame, flightsOn };
 })();

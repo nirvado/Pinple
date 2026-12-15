@@ -7,7 +7,8 @@
     q: {}, results: {}, busy: {},
     foodBase: null, foodRadius: 900, foodResults: [], foodFilter: 'all',
     wishFilter: 'all', planId: null, dayIdx: 0, memberFilter: 'all',
-    pace: 0, startTime: '09:30', lastFit: '', pendingRender: false
+    pace: 0, startTime: '09:30', lastFit: '', pendingRender: false,
+    bookings: [], socFilter: 'all', socOpen: null, socShowOld: false
   };
   const DAY_COLORS = ['#2563eb', '#db2777', '#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#dc2626'];
   const EXP_CATS = { 숙소: '🏨', 식비: '🍽️', 교통: '🚌', 입장료: '🎟️', 쇼핑: '🛍️', 기타: '📦' };
@@ -85,11 +86,31 @@
         <button class="btn sm" data-action="editMember" data-id="${m.id}">편집</button></div>`).join('')}
       <div class="row mt"><button class="btn" data-action="addMember">+ 구성원 추가</button><button class="btn pri" data-action="share">카톡으로 초대하기</button></div>
     </div>
+    <div class="card"><h2>📩 예약 메일에서 불러오기</h2>
+      <p class="hint">호텔·항공권·박물관·미술관·공연·식당 예약 메일을 읽어서 숙소, 항공편, 시간이 정해진 일정으로 넣어 드려요. 넣기 전에 한 번 확인할 수 있어요.</p>
+      <div class="row"><button class="btn pri" data-action="gmailImport">${ui.busy.gmail ? esc(ui.busy.gmail) : 'Gmail에서 찾기'}</button>
+      <button class="btn" data-action="pasteImport">메일 내용 붙여넣기</button><button class="btn" data-action="emlImport">메일 파일(.eml)</button></div>
+    </div>
+    <div class="card"><h2>✈️ 항공편</h2>
+      <p class="hint">도착편이 있는 날은 공항에서 일정이 시작되고, 출발편이 있는 날은 출발 2시간 30분 전에 공항에 도착하도록 일정이 끝나요.</p>
+      ${flightList()}
+      <button class="btn mt" data-action="addFlight">+ 항공편 직접 입력</button>
+    </div>
     <div class="card"><h2>내 여행 목록</h2>
       ${tripsList.length ? tripsList.map(([id, t]) => `<div class="member-row"><div class="grow">${esc(t.name || id)}</div><button class="btn sm" data-action="openTrip" data-id="${id}">열기</button></div>`).join('') : '<p class="hint">다른 여행이 없어요.</p>'}
       <button class="btn mt" data-action="newTrip">+ 새 여행 만들기</button>
     </div>`;
   }
+
+  function flightList() {
+    const fs = Object.values(S().flights).sort((a, b) => (a.dep || a.arr || '').localeCompare(b.dep || b.arr || ''));
+    if (!fs.length) return '<p class="hint">아직 항공편이 없어요.</p>';
+    return fs.map(f => `<div class="member-row"><span class="dot" style="background:${f.dir === 'in' ? '#0891b2' : f.dir === 'out' ? '#7c3aed' : '#9ca3af'}">✈</span>
+      <div class="grow"><b>${esc(f.no || '')}</b> ${esc(f.from || '')} → ${esc(f.to || '')} <span class="badge ${f.dir === 'in' ? 'pri' : f.dir === 'out' ? 'warn' : ''}">${f.dir === 'in' ? '여행지 도착편' : f.dir === 'out' ? '여행지 출발편' : '기타'}</span>
+      <div class="small muted">출발 ${esc((f.dep || '').replace('T', ' '))} · 도착 ${esc((f.arr || '').replace('T', ' '))}${f.airport?.lat ? '' : ' · ⚠️ 공항 위치 없음'}${f.confirmation ? ' · 예약 ' + esc(f.confirmation) : ''}</div></div>
+      <button class="btn sm" data-action="editFlight" data-id="${f.id}">편집</button></div>`).join('');
+  }
+  const bookingBadge = p => p.booking && p.booking.date ? `<span class="badge ok">🎫 예약 ${esc(p.booking.date.slice(5).replace('-', '/'))} ${esc(p.booking.time || '')}</span>` : '';
 
   // ---------- 탭 2: 숙소 ----------
   function tabHotel() {
@@ -146,7 +167,7 @@
   }
   function foodItem(p) {
     const by = mem(p.addedBy);
-    return `<div class="item"><div class="body"><div class="name">${esc(p.name)}</div>
+    return `<div class="item"><div class="body"><div class="name">${esc(p.name)} ${bookingBadge(p)}</div>
       <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.memo ? '· ' + esc(p.memo) : ''}</div>
       <div class="tools"><select class="btn sm" data-catfor="${p.id}">${Object.entries(FOOD.MAINS).map(([k, m]) => `<option value="${k}" ${k === p.foodMain ? 'selected' : ''}>${m.icon} ${m.label}</option>`).join('')}</select>
       <select class="btn sm" data-subfor="${p.id}"><option value="">세부 종류 없음</option>${FOOD.subsOf(p.foodMain).map(s => `<option ${s === p.foodSub ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -168,7 +189,7 @@
       ${members().map(m => `<button class="chip ${ui.wishFilter === m.id ? 'on' : ''}" data-action="wishFilter" data-v="${m.id}">${esc(m.name)} ${placesOf('spot').filter(p => p.addedBy === m.id).length}</button>`).join('')}</div>
     <div class="list">${ps.length ? ps.map(p => {
       const by = mem(p.addedBy);
-      return `<div class="item"><div class="body"><div class="name">${p.mustGo ? '⭐ ' : ''}${esc(p.name)}</div>
+      return `<div class="item"><div class="body"><div class="name">${p.mustGo ? '⭐ ' : ''}${esc(p.name)} ${bookingBadge(p)}</div>
         <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) : ''} · 머무는 시간 ${p.durationMin || 90}분 ${p.memo ? '· ' + esc(p.memo) : ''}</div>
         <div class="tools"><button class="btn sm ${p.mustGo ? 'on' : ''}" data-action="must" data-id="${p.id}">⭐ 꼭 가기</button>
         <button class="btn sm" data-action="editPlace" data-id="${p.id}">메모·시간</button>${placeLinks(p)}
@@ -230,7 +251,7 @@
     const mf = ui.memberFilter;
     const visible = r => mf === 'all' || !r.it.memberIds.length || r.it.memberIds.includes(mf);
     const absent = members().filter(m => !presentOn(m, day.date));
-    const dayPts = [sch.base, ...sch.rows.filter(r => r.p).map(r => r.p), sch.base].filter(Boolean);
+    const dayPts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
     return `<div class="row"><h2 class="grow">🗓️ ${fin ? '확정 일정' : '일정 (후보)'}</h2>
       <select class="btn sm" id="planSel">${plans.map(p => `<option value="${p.id}" ${p.id === plan.id ? 'selected' : ''}>${p.id === s.finalPlanId ? '✅ ' : ''}${esc(p.name)}</option>`).join('')}</select></div>
     ${fin ? '' : `<p class="hint">후보 일정이에요. 고친 뒤 ${isOwner() ? '<a href="#" data-action="finalize" data-id="' + plan.id + '">이 일정으로 확정</a>하세요.' : '만든 사람이 확정해요.'}</p>`}
@@ -240,7 +261,7 @@
     ${mf !== 'all' && mem(mf) && !presentOn(mem(mf), day.date) ? `<div class="card" style="background:#fef2f2">${esc(mem(mf).name)}님은 이 날 여행에 없어요.</div>` : ''}
     ${absent.length && mf === 'all' ? `<div class="small muted">이 날 없는 사람: ${absent.map(m => esc(m.name)).join(', ')}</div>` : ''}
     <div class="card tl">
-      <div class="row"><span class="time">${U.hm(U.parseHm(day.startTime || plan.startTime))}</span><b class="grow">🏨 ${esc(sch.base?.name || '출발')}</b>
+      <div class="row"><span class="time">${U.hm(sch.t0)}</span><b class="grow">${sch.start?.airport ? '' : '🏨 '}${esc(sch.start?.name || '출발')}</b>
         <input type="time" class="btn sm" style="width:110px" data-daystart="${di}" value="${esc(day.startTime || plan.startTime || '09:30')}"></div>
       ${sch.rows.map(r => {
       if (!visible(r)) return '';
@@ -249,7 +270,7 @@
       const who = r.it.memberIds.length ? avatars(r.it.memberIds) : '<span class="small muted">모두</span>';
       return `${r.travelKm ? `<div class="move">${U.travelLabel(r.travelKm)}</div>` : ''}
         <div class="item" style="margin:6px 0"><span class="time">${U.hm(r.arrive)}</span><div class="body">
-          <div class="name">${r.it.meal ? `<span class="badge warn">${esc(r.it.meal)}</span> ` : ''}${p ? esc(p.name) : esc(r.it.free || '자유')}</div>
+          <div class="name">${r.it.meal ? `<span class="badge warn">${esc(r.it.meal)}</span> ` : ''}${r.fixed !== null && r.fixed !== undefined ? `<span class="badge ok">🎫 예약 ${U.hm(r.fixed)}</span> ` : ''}${p ? esc(p.name) : esc(r.it.free || '자유')}${r.late ? ' <span class="badge" style="background:#fee2e2;color:#991b1b">예약 시간보다 늦어요</span>' : ''}</div>
           <div class="meta">${fm ? fm.icon + ' ' + fm.label + (p.foodSub ? '·' + esc(p.foodSub) : '') + ' · ' : ''}~${U.hm(r.leave)} (${r.leave - r.arrive}분) · ${who} ${r.it.note ? '· ' + esc(r.it.note) : ''}</div>
           <div class="tools">
             <button class="btn sm" data-action="mv" data-i="${r.i}" data-d="-1" ${r.i === 0 ? 'disabled' : ''}>↑</button>
@@ -260,7 +281,8 @@
             <button class="btn sm bad" data-action="itemDel" data-i="${r.i}">✕</button></div></div></div>`;
     }).join('')}
       ${sch.back ? `<div class="move">${U.travelLabel(sch.back)}</div>` : ''}
-      <div class="row"><span class="time">${U.hm(sch.end)}</span><b>🏨 숙소 도착</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km</span></div>
+      <div class="row"><span class="time">${U.hm(sch.end)}</span><b>${sch.outF ? '✈️ ' + esc(sch.outF.airport?.name || '공항') + ' 도착 (출발 ' + esc((sch.outF.dep || '').slice(11, 16)) + ' ' + esc(sch.outF.no || '') + ')' : '🏨 숙소 도착'}</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km</span></div>
+      ${sch.tooLate ? `<div class="card" style="background:#fef2f2;margin-top:8px">⚠️ 공항에 ${U.hm(sch.limit)}까지 가야 하는데 늦어요. 장소를 빼거나 다른 날로 옮겨 주세요.</div>` : ''}
     </div>
     <div class="row"><button class="btn" data-action="itemAdd">+ 장소 추가</button><button class="btn" data-action="reoptimize">🔀 이 날 순서 최적화</button>
       <a class="btn" target="_blank" rel="noopener" href="${U.gmapsDirLink(dayPts)}">구글맵 길찾기</a></div>
@@ -338,6 +360,7 @@
     let fit = [];
     const hotelMk = h => ({ lat: h.lat, lng: h.lng, label: 'H', color: '#0f766e', title: '🏨 ' + h.name, sub: `${h.checkIn || ''} ~ ${h.checkOut || ''}`, place: h, z: 50 });
     const hs = Object.values(s.hotels).filter(h => h.lat);
+    Object.values(s.flights || {}).forEach(f => { if (f.airport?.lat && ['trip', 'route', 'plan'].includes(ui.tab)) markers.push({ lat: f.airport.lat, lng: f.airport.lng, label: '✈', color: f.dir === 'out' ? '#7c3aed' : '#0891b2', title: '✈️ ' + f.airport.name, sub: `${f.no} ${f.dir === 'in' ? '도착 ' + (f.arr || '').slice(11) : '출발 ' + (f.dep || '').slice(11)}`, place: f.airport, z: 40 }); });
     const resMk = (arr) => arr.forEach((r, i) => markers.push({ lat: r.lat, lng: r.lng, label: String(i + 1), color: '#9ca3af', title: r.name, sub: r.address, place: r }));
     switch (ui.tab) {
       case 'trip':
@@ -372,7 +395,7 @@
           plan.days.forEach((d, i) => {
             if (ui.tab === 'plan' && i !== ui.dayIdx) return;
             const sch = Planner.schedule(s, plan, d, i);
-            const pts = [sch.base, ...sch.rows.filter(r => r.p).map(r => r.p), sch.base].filter(Boolean);
+            const pts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
             lines.push({ points: pts, color: DAY_COLORS[i % 8] });
             let n = 0;
             sch.rows.forEach(r => {
@@ -381,11 +404,14 @@
               markers.push({ lat: r.p.lat, lng: r.p.lng, label: ui.tab === 'plan' ? String(n) : `${i + 1}`, color: r.p.kind === 'food' ? '#ea580c' : DAY_COLORS[i % 8], title: `${U.dayLabel(d.date, i)} ${U.hm(r.arrive)} ${r.p.name}`, sub: r.it.meal || '', place: r.p, z: 30 });
               fit.push(r.p);
             });
-            if (sch.base) fit.push(sch.base);
+            if (sch.start) fit.push(sch.start); if (sch.endPt) fit.push(sch.endPt);
           });
         }
         break;
       }
+      case 'social':
+        Object.values(Social.posts).filter(p => p.place?.lat).forEach(p => { markers.push({ lat: p.place.lat, lng: p.place.lng, label: { companion: '동', raid: '레', group: '단' }[p.type] || '•', color: { companion: '#16a34a', raid: '#ea580c', group: '#7c3aed' }[p.type] || '#2563eb', title: p.title, sub: `${p.date || ''} ${p.time || ''} · ${Social.count(p)}명`, place: p.place }); fit.push(p.place); });
+        break;
       case 'cost':
         hs.forEach(h => { markers.push(hotelMk(h)); fit.push(h); });
         break;
@@ -411,7 +437,7 @@
     $('#meBtn').title = m ? m.name + ' (나)' : '나는 누구?';
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
     const scroll = $('#panel').scrollTop;
-    const f = { trip: tabTrip, hotel: tabHotel, food: tabFood, wish: tabWish, route: tabRoute, plan: tabPlan, cost: tabCost }[ui.tab] || tabTrip;
+    const f = { trip: tabTrip, hotel: tabHotel, food: tabFood, wish: tabWish, route: tabRoute, plan: tabPlan, cost: tabCost, social: tabSocial }[ui.tab] || tabTrip;
     $('#panel').innerHTML = f();
     $('#panel').scrollTop = scroll;
     drawMap();
@@ -556,13 +582,21 @@
     reoptimize() {
       planEdit(p => {
         const day = p.days[ui.dayIdx];
-        const base = Planner.baseFor(S(), day.date);
-        const spots = day.items.filter(it => it.placeId && !it.meal).map(it => ({ ...S().places[it.placeId], _it: it })).filter(x => x.lat);
-        const ordered = Planner.orderRoute(base, spots).map(x => x._it);
-        const meals = day.items.filter(it => !it.placeId || it.meal);
+        const fr = Planner.dayFrame(S(), day.date, day.startTime || p.startTime);
+        const base = fr.start;
+        const fixedIts = day.items.filter(it => it.booked);
+        const spots = day.items.filter(it => it.placeId && !it.meal && !it.booked).map(it => ({ ...S().places[it.placeId], _it: it })).filter(x => x.lat);
+        const ordered = Planner.orderRoute(base, spots, fr.end).map(x => x._it);
+        const meals = day.items.filter(it => (!it.placeId || it.meal) && !it.booked);
         const lunch = meals.filter(m => /점심|카페/.test(m.meal || m.free || '')), rest = meals.filter(m => !lunch.includes(m));
         const half = Math.ceil(ordered.length / 2);
         day.items = [...ordered.slice(0, half), ...lunch, ...ordered.slice(half), ...rest];
+        fixedIts.forEach(fi => {
+          const fx = U.parseHm(S().places[fi.placeId]?.booking?.time);
+          const rows = Planner.schedule(S(), p, day, ui.dayIdx).rows;
+          let at = rows.findIndex(r => r.arrive + 20 > fx);
+          day.items.splice(at < 0 ? day.items.length : at, 0, fi);
+        });
       });
       toast('이동 거리가 짧은 순서로 바꿨어요');
     },
@@ -706,6 +740,7 @@
       toast('링크를 복사했어요. 카카오톡 대화방에 붙여넣기 하세요');
     },
     async copyLink(d, el, prefix) {
+      if (d && d.prefix) prefix = ui.shareText;
       const t = (prefix ? prefix + '\n' : '') + ui.shareLink;
       try { await navigator.clipboard.writeText(t); toast('복사했어요'); } catch (e) { prompt('아래 링크를 복사하세요', t); }
     },
@@ -714,7 +749,7 @@
       let t = `📌 ${s.name}${s.destination ? ' · ' + s.destination.name : ''}\n`;
       plan.days.forEach((d, i) => {
         const sch = Planner.schedule(s, plan, d, i);
-        t += `\n[${U.dayLabel(d.date, i)}] 🏨 ${sch.base?.name || ''}\n`;
+        t += `\n[${U.dayLabel(d.date, i)}] ${sch.start?.name || ''}\n`;
         sch.rows.forEach(r => { t += `${U.hm(r.arrive)} ${r.it.meal ? '(' + r.it.meal + ') ' : ''}${r.p ? r.p.name : r.it.free}${r.it.memberIds.length ? ' - ' + r.it.memberIds.map(id => mem(id)?.name).join(',') : ''}\n`; });
       });
       t += `\n${location.origin + location.pathname}#trip=${Store.tripId}`;
@@ -732,12 +767,14 @@
         <input type="url" id="c_f" value="${esc(c.firebaseDbUrl || '')}" placeholder="https://xxxx-default-rtdb.firebaseio.com">
         <label class="f">카카오 JavaScript 키 (선택)</label>
         <input type="password" id="c_k" value="${esc(c.kakaoJsKey || '')}">
+        <label class="f">Firebase 웹 API 키 (소셜 모집 로그인용)</label><input type="password" id="c_fa" value="${esc(c.firebaseApiKey || '')}">
+        <label class="f">Google OAuth 클라이언트 ID (Gmail 예약 불러오기용)</label><input type="text" id="c_gc" value="${esc(c.googleClientId || '')}">
         <div class="actions"><button class="btn" data-action="closeModal">취소</button><button class="btn pri" data-action="saveSettings">저장 후 새로고침</button></div>
         <h3>데이터</h3><div class="row"><button class="btn" data-action="exportJson">백업 파일 받기</button><button class="btn" data-action="importJson">백업 불러오기</button>
         ${isOwner() ? '<button class="btn bad" data-action="deleteTrip">이 여행 삭제(이 기기)</button>' : ''}</div>`);
     },
     saveSettings() {
-      Store.saveCfg({ googleMapsApiKey: $('#c_g').value.trim(), firebaseDbUrl: $('#c_f').value.trim(), kakaoJsKey: $('#c_k').value.trim() });
+      Store.saveCfg({ googleMapsApiKey: $('#c_g').value.trim(), firebaseDbUrl: $('#c_f').value.trim(), kakaoJsKey: $('#c_k').value.trim(), firebaseApiKey: $('#c_fa').value.trim(), googleClientId: $('#c_gc').value.trim() });
       location.reload();
     },
     exportJson() {
@@ -761,9 +798,380 @@
       location.hash = '';
       location.reload();
     },
+    // ---------- 예약 메일 불러오기 ----------
+    async gmailImport() {
+      const cid = Store.cfg().googleClientId;
+      if (!cid) return showModal(`<h2>Gmail 연결이 아직 안 돼 있어요</h2><p class="hint">⚙️ 설정에 Google OAuth 클라이언트 ID가 있어야 Gmail에서 바로 찾을 수 있어요. 대신 예약 메일 내용을 복사해서 붙여넣거나, 메일 앱에서 .eml 파일로 저장해 올리면 똑같이 불러올 수 있어요.</p>
+        <div class="actions"><button class="btn" data-action="closeModal">닫기</button><button class="btn pri" data-action="pasteImport">붙여넣기로 하기</button></div>`);
+      ui.busy.gmail = 'Gmail 연결 중…'; render();
+      try {
+        const s = S();
+        const bs = await Mail.gmailSearch(cid, { from: s.startDate, to: s.endDate, dest: s.destination?.name }, (i, n) => { ui.busy.gmail = `메일 읽는 중 ${i}/${n}`; render(); });
+        ui.busy.gmail = null;
+        reviewBookings(bs, 'Gmail');
+      } catch (e) { console.warn(e); ui.busy.gmail = null; render(); toast('Gmail을 읽지 못했어요: ' + e.message, 4000); }
+    },
+    pasteImport() {
+      showModal(`<h2>📋 예약 메일 붙여넣기</h2>
+        <p class="hint">예약 확인 메일을 열어 전체 선택(⌘A / Ctrl+A) → 복사한 뒤 아래에 붙여넣으세요. 여러 통을 이어 붙여도 돼요.</p>
+        <label class="f">메일 제목 (선택)</label><input type="text" id="mail_subj" placeholder="예: [예약확정] 루브르 박물관 입장권">
+        <label class="f">메일 내용</label><textarea id="mail_body" rows="9" placeholder="여기에 붙여넣기"></textarea>
+        <div class="actions"><button class="btn" data-action="closeModal">취소</button><button class="btn pri" data-action="analyzePaste">분석하기</button></div>`);
+      setTimeout(() => $('#mail_body')?.focus(), 50);
+    },
+    analyzePaste() {
+      const body = $('#mail_body').value, subject = $('#mail_subj').value.trim();
+      if (!body.trim()) return toast('메일 내용을 붙여넣어 주세요');
+      const html = /<\/?(html|div|table|script|p|span)[\s>]/i.test(body) ? body : '';
+      reviewBookings(Mail.analyze({ html, text: html ? '' : body, subject }), '붙여넣은 메일');
+    },
+    emlImport() {
+      const inp = document.createElement('input');
+      inp.type = 'file'; inp.multiple = true; inp.accept = '.eml,message/rfc822,.html,.htm,.txt';
+      inp.onchange = async () => {
+        const out = [];
+        for (const f of inp.files) {
+          try {
+            const raw = await f.text();
+            const m = /\.eml$/i.test(f.name) || /^(from|received|subject|mime-version):/im.test(raw.slice(0, 3000)) ? Mail.parseEml(raw) : (/\.html?$/i.test(f.name) ? { html: raw, subject: f.name } : { text: raw, subject: f.name });
+            Mail.analyze(m).forEach(b => out.push(b));
+          } catch (e) { console.warn(e); }
+        }
+        reviewBookings(out, '메일 파일');
+      };
+      inp.click();
+    },
+    async applyBookings() {
+      document.querySelectorAll('[data-bksel]').forEach(c => { ui.bookings[+c.dataset.bksel].sel = c.checked; });
+      document.querySelectorAll('[data-bkfield]').forEach(inp => { const [i, k] = inp.dataset.bkfield.split(':'); ui.bookings[+i][k] = inp.value; });
+      const sel = ui.bookings.filter(b => b.sel);
+      if (!sel.length) return toast('넣을 항목을 골라 주세요');
+      const btn = $('#bkApply'); if (btn) { btn.disabled = true; btn.textContent = '넣는 중…'; }
+      const done = [], miss = [];
+      for (const b of sel) {
+        try { (await applyBooking(b)) ? done.push(b) : miss.push(b); } catch (e) { console.warn(e); miss.push(b); }
+      }
+      ui.bookings = [];
+      $('#modal').dataset.lock = '';
+      closeModal();
+      toast(`${done.length}개를 일정에 넣었어요${miss.length ? ` · 위치를 못 찾은 ${miss.length}개는 빠졌어요 (${miss.map(b => b.name || b.flight?.no).join(', ')})` : ''}`, 4500);
+    },
+    // ---------- 항공편 ----------
+    addFlight() { flightModal({ id: U.id(8) }, true); },
+    editFlight(d) { flightModal(S().flights[d.id], false); },
+    async saveFlight(d) {
+      const f = { ...S().flights[d.id], id: d.id };
+      f.no = $('#f_no').value.trim().toUpperCase(); f.from = $('#f_from').value.trim().toUpperCase(); f.to = $('#f_to').value.trim().toUpperCase();
+      f.dep = $('#f_dep').value; f.arr = $('#f_arr').value; f.confirmation = $('#f_conf').value.trim();
+      const dirSel = $('#f_dir').value;
+      if (!f.dep && !f.arr) return toast('출발 또는 도착 시각을 적어 주세요');
+      if (!f.from && !f.to) return toast('공항 코드를 적어 주세요 (예: ICN, KIX)');
+      $('#f_save').disabled = true; $('#f_save').textContent = '공항 찾는 중…';
+      const ok = await placeFlight(f, dirSel === 'auto' ? null : dirSel);
+      if (!ok) { $('#f_save').disabled = false; $('#f_save').textContent = '저장'; return toast('공항 위치를 못 찾았어요. 공항 코드를 확인해 주세요'); }
+      closeModal(); toast('항공편을 저장했어요');
+    },
+    delFlight(d) { if (confirm('항공편을 지울까요?')) { Store.set('flights/' + d.id, null); closeModal(); } },
+    // ---------- 소셜 여행 ----------
+    socFilter(d) { ui.socFilter = d.f; render(); },
+    socOld(d, el) { ui.socShowOld = el.checked; render(); },
+    socNew(d) { socialModal({ type: d.type || 'companion' }); },
+    socEdit(d) { socialModal(Social.posts[d.id]); },
+    socType(d) { socialModal({ ...readSocialForm(), type: d.type }); },
+    async socSave(d) {
+      const p = readSocialForm();
+      if (!p.title) return toast('제목을 적어 주세요');
+      if (!p.placeName) return toast('만나는 장소를 적어 주세요');
+      if (!p.date) return toast('날짜를 정해 주세요');
+      if (p.type === 'group' && !(p.min > 0)) return toast('단체 최소 인원을 적어 주세요');
+      const btn = $('#soc_save'); btn.disabled = true; btn.textContent = '올리는 중…';
+      try {
+        const old = d.id ? Social.posts[d.id] : null;
+        if (!old || old.place?.name !== p.placeName) {
+          const near = S().destination || Object.values(S().hotels)[0] || MapView.center();
+          const rs = await MapView.search(p.placeName, near).catch(() => []);
+          const r = rs[0];
+          p.place = r ? { name: r.name, lat: r.lat, lng: r.lng, placeId: r.placeId || '', address: r.address || '' } : { name: p.placeName };
+        } else p.place = old.place;
+        delete p.placeName;
+        if (old) { await Social.update(d.id, p); ui.socOpen = d.id; }
+        else { p.members = {}; const id = await Social.create(p); ui.socOpen = id; await Social.join(id, p.ownerName, p.myCount || 1).catch(() => {}); }
+        closeModal(); toast(old ? '수정했어요' : '모집 글을 올렸어요! 공유해서 사람을 모아 보세요');
+      } catch (e) { console.warn(e); btn.disabled = false; btn.textContent = '올리기'; toast(e.message, 4000); }
+    },
+    socOpen(d) { ui.socOpen = ui.socOpen === d.id ? null : d.id; render(); const p = Social.posts[d.id]; if (p?.place?.lat && ui.socOpen) MapView.setCenter(p.place, 15); },
+    async socJoin(d) {
+      const p = Social.posts[d.id];
+      const name = ($('#sj_name_' + d.id)?.value || '').trim() || me()?.name || '';
+      const cnt = Math.max(1, +($('#sj_cnt_' + d.id)?.value || 1));
+      if (!name) return toast('이름(닉네임)을 적어 주세요');
+      if (p.max && Social.count(p) - (p.members?.[Social.uid()]?.count || 0) + cnt > p.max) return toast('남은 자리보다 많아요');
+      localStorage.setItem('tp_nick', name);
+      try { await Social.join(d.id, name, cnt); toast('참여했어요! 🙌'); } catch (e) { toast(e.message, 4000); }
+    },
+    async socLeave(d) { try { await Social.leave(d.id); toast('참여를 취소했어요'); } catch (e) { toast(e.message, 4000); } },
+    async socClose(d) { const p = Social.posts[d.id]; try { await Social.update(d.id, { closed: !p.closed }); toast(p.closed ? '다시 모집해요' : '모집을 마감했어요'); } catch (e) { toast(e.message, 4000); } },
+    async socDel(d) { if (!confirm('모집 글을 지울까요?')) return; try { await Social.remove(d.id); ui.socOpen = null; toast('지웠어요'); } catch (e) { toast(e.message, 4000); } },
+    socShare(d) {
+      const p = Social.posts[d.id];
+      const url = location.origin + location.pathname + '#social=' + d.id;
+      const text = socialText(p);
+      ui.shareLink = url;
+      const enc = encodeURIComponent;
+      showModal(`<h2>📣 모집 알리기</h2><p class="hint">${esc(text)}</p>
+        <button class="btn pri wide" data-action="socKakao" data-id="${d.id}">💬 카카오톡 / 공유하기</button>
+        <div class="row mt">
+          <a class="btn grow" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=${enc(text)}&url=${enc(url)}">X</a>
+          <a class="btn grow" target="_blank" rel="noopener" href="https://www.facebook.com/sharer/sharer.php?u=${enc(url)}">페이스북</a>
+          <a class="btn grow" target="_blank" rel="noopener" href="https://band.us/plugin/share?body=${enc(text + '\n' + url)}&route=${enc(location.host)}">밴드</a>
+          <a class="btn grow" target="_blank" rel="noopener" href="https://www.threads.net/intent/post?text=${enc(text + ' ' + url)}">스레드</a>
+        </div>
+        <button class="btn wide mt" data-action="copyLink" data-prefix="1">🔗 글과 링크 복사 (인스타·오픈채팅용)</button>
+        <input type="text" class="mt" readonly value="${esc(url)}" onclick="this.select()">
+        <div class="actions"><button class="btn" data-action="closeModal">닫기</button></div>`);
+      ui.shareText = text;
+    },
+    async socKakao(d) {
+      const p = Social.posts[d.id], text = socialText(p), key = Store.cfg().kakaoJsKey;
+      if (key) {
+        try {
+          if (!window.Kakao) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+          if (!Kakao.isInitialized()) Kakao.init(key);
+          Kakao.Share.sendDefault({ objectType: 'text', text, link: { mobileWebUrl: ui.shareLink, webUrl: ui.shareLink }, buttonTitle: '모집 보기' });
+          return;
+        } catch (e) { console.warn(e); }
+      }
+      if (navigator.share) { try { await navigator.share({ title: p.title, text, url: ui.shareLink }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      await A.copyLink(null, null, text);
+    },
+    socToPlan(d) {
+      const p = Social.posts[d.id];
+      if (!p.place?.lat) return toast('위치가 없는 글이라 일정에 넣을 수 없어요');
+      const pl = { id: U.id(8), kind: 'spot', name: p.place.name + (p.type === 'group' ? ' (단체)' : ' (동행)'), address: p.place.address || '', lat: p.place.lat, lng: p.place.lng, placeId: p.place.placeId || '', types: [], addedBy: meId() || '', createdAt: Date.now(), durationMin: 120, mustGo: true, social: d.id,
+        booking: { date: p.date, time: p.time || '', confirmation: '' } };
+      if (meId()) pl.votes = { [meId()]: 1 };
+      Store.set('places/' + pl.id, pl);
+      toast('가고 싶은 곳에 ⭐ 예약 일정으로 넣었어요. 추천 루트를 다시 만들면 그 시간에 들어가요', 4000);
+    },
     openTrip(d) { location.hash = 'trip=' + d.id; location.reload(); },
     newTrip() { location.hash = 'trip=' + U.id(10); location.reload(); }
   };
+
+  // ---------- 예약 확인 ----------
+  const KIND_LABEL = { hotel: '🏨 숙소', flight: '✈️ 항공', event: '🎫 관람·입장', food: '🍽️ 식당' };
+  function reviewBookings(bs, src) {
+    // 같은 예약 메일 중복 제거
+    const seen = new Set();
+    bs = (bs || []).filter(b => { const k = [b.kind, b.confirmation || '', b.name || b.flight?.no || '', b.date || b.flight?.dep || ''].join('|'); if (seen.has(k)) return false; seen.add(k); return true; });
+    const s = S();
+    ui.bookings = bs.map(b => ({ ...b, sel: !inTripAlready(b) && (!s.startDate || !(b.date || b.flight?.dep) || inRange(b, s)) }));
+    if (!bs.length) return showModal(`<h2>예약을 찾지 못했어요</h2><p class="hint">${esc(src)}에서 호텔·항공·입장권 예약을 못 찾았어요. 메일 본문 전체(날짜·시간이 있는 부분 포함)를 붙여넣어 보세요.</p><div class="actions"><button class="btn" data-action="closeModal">닫기</button><button class="btn pri" data-action="pasteImport">다시 붙여넣기</button></div>`);
+    showModal(`<h2>📩 찾은 예약 ${bs.length}개</h2>
+      <p class="hint">넣을 것만 체크하세요. 날짜·시간이 틀리면 여기서 고칠 수 있어요. 시간이 정해진 예약은 추천 루트에서 그 시간에 맞춰 들어가요.</p>
+      <div class="list">${ui.bookings.map((b, i) => `<label class="item" style="align-items:flex-start">
+        <input type="checkbox" data-bksel="${i}" ${b.sel ? 'checked' : ''} style="width:auto;margin-top:4px">
+        <div class="body"><div class="name"><span class="badge pri">${KIND_LABEL[b.kind] || b.kind}</span> ${esc(b.kind === 'flight' ? `${b.flight?.no || ''} ${b.flight?.from || ''}→${b.flight?.to || ''}` : b.name || '(이름 없음)')}${b.guessed ? ' <span class="badge warn">추정</span>' : ''}${inTripAlready(b) ? ' <span class="badge">이미 있음</span>' : ''}</div>
+        ${b.kind === 'flight'
+          ? `<div class="row small"><span>출발</span><input type="datetime-local" data-bkfield="${i}:fdep" value="${esc(b.flight?.dep || '')}"><span>도착</span><input type="datetime-local" data-bkfield="${i}:farr" value="${esc(b.flight?.arr || '')}"></div>`
+          : `<div class="row small"><input type="date" data-bkfield="${i}:date" value="${esc(b.date || '')}">${b.kind === 'hotel' ? `<span>~</span><input type="date" data-bkfield="${i}:endDate" value="${esc(b.endDate || '')}">` : `<input type="time" data-bkfield="${i}:time" value="${esc(b.time || '')}">`}</div>`}
+        <div class="meta">${b.address ? esc(b.address) + ' · ' : ''}${b.confirmation ? '예약번호 ' + esc(b.confirmation) + ' · ' : ''}${b.price ? U.money(b.price, b.currency || cur()) + ' · ' : ''}${esc((b.subject || '').slice(0, 50))}</div></div></label>`).join('')}</div>
+      <div class="actions"><button class="btn" data-action="closeModal">취소</button><button class="btn pri" id="bkApply" data-action="applyBookings">선택한 것 넣기</button></div>`);
+    $('#modal').dataset.lock = '1';
+  }
+  function inRange(b, s) {
+    const d = (b.date || b.flight?.dep || b.flight?.arr || '').slice(0, 10);
+    if (!d) return true;
+    const t = new Date(d).getTime(), st = new Date(s.startDate).getTime() - 2 * 864e5, en = new Date(s.endDate || s.startDate).getTime() + 2 * 864e5;
+    return t >= st && t <= en;
+  }
+  function inTripAlready(b) {
+    const s = S();
+    if (b.kind === 'flight') return Object.values(s.flights).some(f => f.no && f.no === b.flight?.no && (f.dep || '').slice(0, 10) === (b.flight?.dep || '').slice(0, 10));
+    if (b.kind === 'hotel') return Object.values(s.hotels).some(h => (b.confirmation && h.confirmation === b.confirmation) || (h.name === b.name && h.checkIn === b.date));
+    return Object.values(s.places).some(p => p.booking && ((b.confirmation && p.booking.confirmation === b.confirmation) || (p.name === b.name && p.booking.date === b.date)));
+  }
+  async function locate(q, near) {
+    if (!q) return null;
+    const rs = await MapView.search(q, near).catch(() => []);
+    return rs[0] || null;
+  }
+  async function applyBooking(b) {
+    const s = S();
+    const near = s.destination || Object.values(s.hotels)[0] || null;
+    if (b.fdep !== undefined || b.farr !== undefined) b.flight = { ...b.flight, dep: b.fdep ?? b.flight?.dep, arr: b.farr ?? b.flight?.arr };
+    if (b.kind === 'flight') {
+      const f = { id: U.id(8), no: b.flight?.no || '', airline: b.flight?.airline || '', from: b.flight?.from || '', to: b.flight?.to || '', fromName: b.flight?.fromName || '', toName: b.flight?.toName || '', dep: b.flight?.dep || '', arr: b.flight?.arr || '', confirmation: b.confirmation || '', fromMail: true };
+      const ok = await placeFlight(f, null);
+      if (ok && b.price) addExpense('flight_' + f.id, `항공 · ${f.no}`, b.price, '교통', (f.dep || '').slice(0, 10));
+      return ok;
+    }
+    const r = await locate([b.name, b.address].filter(Boolean).join(' '), near) || await locate(b.name, near) || (b.address ? await locate(b.address, near) : null);
+    if (!r) return false;
+    if (b.kind === 'hotel') {
+      const h = { id: U.id(8), name: b.name || r.name, address: b.address || r.address || '', lat: r.lat, lng: r.lng, placeId: r.placeId || '', checkIn: b.date || '', checkOut: b.endDate || '', price: Number(b.price) || 0, memo: b.confirmation ? '예약번호 ' + b.confirmation : '', confirmation: b.confirmation || '', payer: meId() || '', fromMail: true };
+      const up = { ['hotels/' + h.id]: h };
+      if (!S().startDate && h.checkIn) up.startDate = h.checkIn;
+      if (!S().endDate && h.checkOut) up.endDate = h.checkOut;
+      Store.patch(up);
+      if (h.price) addExpense('hotel_' + h.id, '숙박 · ' + h.name, h.price, '숙소', h.checkIn, 'hotel:' + h.id);
+      if (!ui.foodBase) ui.foodBase = h.id;
+      return true;
+    }
+    const kind = b.kind === 'food' ? 'food' : 'spot';
+    const p = { id: U.id(8), kind, name: b.name || r.name, address: b.address || r.address || '', lat: r.lat, lng: r.lng, placeId: r.placeId || '', types: (r.types || []).slice(0, 6), addedBy: meId() || '', createdAt: Date.now(), mustGo: true,
+      booking: { date: b.date || '', time: b.time || '', confirmation: b.confirmation || '', durationMin: kind === 'food' ? 75 : 120 } };
+    if (kind === 'food') { const c = FOOD.classify(p.name, p.types); p.foodMain = c.main; p.foodSub = c.sub; }
+    else p.durationMin = 120;
+    if (meId()) p.votes = { [meId()]: 1 };
+    Store.set('places/' + p.id, p);
+    if (b.price) addExpense('book_' + p.id, (kind === 'food' ? '식당 · ' : '입장 · ') + p.name, b.price, kind === 'food' ? '식비' : '입장료', b.date);
+    return true;
+  }
+  function addExpense(id, title, amount, category, date, ref) {
+    const old = S().expenses[id] || {};
+    Store.set('expenses/' + id, { ...old, id, ref: ref || '', title, amount: Number(amount) || 0, category, payer: old.payer || meId() || '', split: old.split || [], date: date || '', createdAt: old.createdAt || Date.now() });
+  }
+  // 항공편: 공항 위치 찾고, 여행지 도착편/출발편 판단
+  async function placeFlight(f, dir) {
+    const s = S();
+    const dest = s.destination || Object.values(s.hotels)[0] || null;
+    const ap = async (code, name) => {
+      const q = (name || '') + ' ' + (code ? code + ' airport' : '');
+      let r = await locate(q.trim(), dest);
+      if (!r && code) r = await locate(code + ' 공항', dest);
+      return r ? { name: r.name, lat: r.lat, lng: r.lng, placeId: r.placeId || '', airport: true } : null;
+    };
+    const [aFrom, aTo] = await Promise.all([f.from || f.fromName ? ap(f.from, f.fromName) : null, f.to || f.toName ? ap(f.to, f.toName) : null]);
+    if (!dir) {
+      if (dest && aTo && U.dist(dest, aTo) < 150) dir = 'in';
+      else if (dest && aFrom && U.dist(dest, aFrom) < 150) dir = 'out';
+      else if (s.startDate && (f.arr || f.dep)) dir = ((f.arr || f.dep).slice(0, 10) <= s.startDate) ? 'in' : 'out';
+      else dir = Object.values(s.flights).some(x => x.dir === 'in') ? 'out' : 'in';
+    }
+    f.dir = dir;
+    f.airport = dir === 'in' ? aTo : aFrom;
+    if (!f.airport) return false;
+    f.airport.name = f.airport.name.includes('공항') || /airport/i.test(f.airport.name) ? f.airport.name : f.airport.name + ' 공항';
+    const up = { ['flights/' + f.id]: f };
+    if (dir === 'in' && f.arr && (!s.startDate || f.arr.slice(0, 10) < s.startDate)) up.startDate = f.arr.slice(0, 10);
+    if (dir === 'out' && f.dep && (!s.endDate || f.dep.slice(0, 10) > s.endDate)) up.endDate = f.dep.slice(0, 10);
+    if (!s.destination && dir === 'in') up.destination = { name: f.toName || f.airport.name, lat: f.airport.lat, lng: f.airport.lng, address: '' };
+    Store.patch(up);
+    return true;
+  }
+  function flightModal(f, isNew) {
+    showModal(`<h2>✈️ 항공편 ${isNew ? '추가' : '편집'}</h2>
+      <div class="row"><div class="grow"><label class="f">편명</label><input type="text" id="f_no" value="${esc(f.no || '')}" placeholder="KE723"></div>
+      <div class="grow"><label class="f">예약번호</label><input type="text" id="f_conf" value="${esc(f.confirmation || '')}"></div></div>
+      <div class="row"><div class="grow"><label class="f">출발 공항 코드</label><input type="text" id="f_from" value="${esc(f.from || '')}" placeholder="ICN" maxlength="4"></div>
+      <div class="grow"><label class="f">도착 공항 코드</label><input type="text" id="f_to" value="${esc(f.to || '')}" placeholder="KIX" maxlength="4"></div></div>
+      <label class="f">출발 시각 (현지)</label><input type="datetime-local" id="f_dep" value="${esc(f.dep || '')}">
+      <label class="f">도착 시각 (현지)</label><input type="datetime-local" id="f_arr" value="${esc(f.arr || '')}">
+      <label class="f">이 비행기는</label><select id="f_dir"><option value="auto">자동 판단</option><option value="in" ${f.dir === 'in' ? 'selected' : ''}>여행지에 도착하는 편 (첫날 공항에서 시작)</option><option value="out" ${f.dir === 'out' ? 'selected' : ''}>여행지에서 떠나는 편 (마지막 날 공항에서 끝)</option></select>
+      <div class="actions">${isNew ? '' : `<button class="btn bad" data-action="delFlight" data-id="${f.id}">삭제</button>`}<button class="btn" data-action="closeModal">취소</button><button class="btn pri" id="f_save" data-action="saveFlight" data-id="${f.id}">저장</button></div>`);
+  }
+
+  // ---------- 탭 8: 소셜 여행 ----------
+  const SOC_TYPES = { companion: { label: '동행 구해요', icon: '🧑‍🤝‍🧑', color: '#16a34a', hint: '같은 날 같은 곳을 함께 다닐 사람을 찾아요' }, raid: { label: '레이드 모집', icon: '⚔️', color: '#ea580c', hint: '정한 시간·장소에서 만나 같이 가요 (야경 투어, 등산, 줄서기 등)' }, group: { label: '단체 모집', icon: '🎟️', color: '#7c3aed', hint: '단체 할인 인원을 실시간으로 모아요 (박물관·공연·투어)' } };
+  const leftText = ms => { if (ms <= 0) return '마감'; const h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4); return h >= 48 ? `${Math.floor(h / 24)}일 남음` : h ? `${h}시간 ${m}분 남음` : `${m}분 남음`; };
+  function socialText(p) {
+    const t = SOC_TYPES[p.type] || SOC_TYPES.companion;
+    let s = `${t.icon} [${t.label}] ${p.title}\n📍 ${p.place?.name || ''} · ${p.date || ''} ${p.time || ''}`;
+    if (p.type === 'group') s += `\n👥 ${Social.count(p)}/${p.min}명 모이면 1인 ${U.money(p.groupPrice || 0, p.currency || 'KRW')} (정가 ${U.money(p.price || 0, p.currency || 'KRW')})`;
+    else s += `\n👥 ${Social.count(p)}${p.max ? '/' + p.max : ''}명 참여 중`;
+    if (p.deadline) s += `\n⏰ ${new Date(p.deadline).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 마감`;
+    return s;
+  }
+  function tabSocial() {
+    const c = Store.cfg();
+    if (!c.firebaseDbUrl) return `<div class="card"><h2>🌏 소셜 여행</h2><p class="hint">소셜 여행은 모든 사람이 함께 보는 게시판이라 Firebase 주소가 필요해요. ⚙️ 설정을 확인해 주세요.</p></div>`;
+    Social.start();
+    const now = Date.now();
+    const s = S();
+    const all = Object.values(Social.posts || {}).filter(p => p && p.id);
+    const f = ui.socFilter || 'all';
+    let list = all.filter(p => f === 'all' || (f === 'mine' ? (p.owner === Social.uid() || p.members?.[Social.uid()]) : p.type === f));
+    if (!ui.socShowOld) list = list.filter(p => Social.isOpen(p) || p.owner === Social.uid() || p.members?.[Social.uid()]);
+    const dest = s.destination;
+    list.sort((a, b) => {
+      const da = dest && a.place?.lat ? U.dist(dest, a.place) : 9e9, db = dest && b.place?.lat ? U.dist(dest, b.place) : 9e9;
+      return (Social.isOpen(b) - Social.isOpen(a)) || ((da < 80) === (db < 80) ? 0 : da < 80 ? -1 : 1) || (a.date || '').localeCompare(b.date || '');
+    });
+    const noAuth = !c.firebaseApiKey;
+    return `
+    <div class="card"><h2>🌏 소셜 여행 <span class="badge">가족이 아닌 여행자와 함께</span></h2>
+      <p class="hint">${dest ? `📍 ${esc(dest.name)} 근처 글이 먼저 보여요. ` : ''}글은 이 앱을 쓰는 모든 사람에게 보여요. 연락처는 카카오 오픈채팅 링크처럼 공개해도 되는 것만 적어 주세요.</p>
+      ${noAuth ? '<div class="card" style="background:#fffbeb">글쓰기·참여는 관리자가 ⚙️ 설정에 Firebase 웹 API 키를 넣어야 돼요. 지금은 보기만 할 수 있어요.</div>' : ''}
+      <div class="row">${Object.entries(SOC_TYPES).map(([k, t]) => `<button class="btn grow" data-action="socNew" data-type="${k}" ${noAuth ? 'disabled' : ''}>${t.icon} ${t.label}</button>`).join('')}</div>
+    </div>
+    <div class="chips">${[['all', '전체'], ['companion', '동행'], ['raid', '레이드'], ['group', '단체'], ['mine', '내가 쓴·참여한']].map(([k, l]) => `<button class="chip ${f === k ? 'on' : ''}" data-action="socFilter" data-f="${k}">${l}</button>`).join('')}
+      <label class="small muted" style="margin-left:auto"><input type="checkbox" style="width:auto" ${ui.socShowOld ? 'checked' : ''} id="socOld"> 마감 포함</label></div>
+    ${list.length ? list.map(p => socialCard(p, now)).join('') : `<div class="card"><p class="hint">아직 모집 글이 없어요. 첫 글을 올려 보세요!</p></div>`}`;
+  }
+  function socialCard(p, now) {
+    const t = SOC_TYPES[p.type] || SOC_TYPES.companion;
+    const cnt = Social.count(p), open = Social.isOpen(p), mine = p.owner === Social.uid(), joined = p.members?.[Social.uid()];
+    const isGroup = p.type === 'group';
+    const goal = isGroup ? (p.min || 1) : (p.max || 0);
+    const pct = goal ? Math.min(100, Math.round(cnt / goal * 100)) : 0;
+    const expanded = ui.socOpen === p.id;
+    const cr = p.currency || 'KRW';
+    const save = isGroup && p.price && p.groupPrice ? p.price - p.groupPrice : 0;
+    return `<div class="card soc ${open ? '' : 'closed'}" id="soc_${p.id}" style="border-left:4px solid ${t.color}">
+      <div class="row" style="align-items:flex-start"><div class="grow" data-action="socOpen" data-id="${p.id}" style="cursor:pointer">
+        <div><span class="badge" style="background:${t.color};color:#fff">${t.icon} ${t.label}</span>${open ? (p.deadline ? `<span class="badge warn">⏰ ${leftText(p.deadline - now)}</span>` : '') : '<span class="badge">마감</span>'}${mine ? '<span class="badge pri">내 글</span>' : ''}${joined && !mine ? '<span class="badge ok">참여 중</span>' : ''}</div>
+        <b>${esc(p.title)}</b>
+        <div class="small muted">📍 ${esc(p.place?.name || '')} · 📅 ${esc(p.date || '')} ${esc(p.time || '')}${p.city ? ' · ' + esc(p.city) : ''}</div></div>
+        <div style="text-align:right"><b style="font-size:20px">${cnt}</b><span class="muted">${goal ? '/' + goal : ''}명</span></div></div>
+      ${goal ? `<div style="background:#eef2f7;border-radius:4px;margin-top:6px"><div class="bar" style="width:${pct}%;background:${isGroup && cnt >= goal ? '#16a34a' : t.color}"></div></div>` : ''}
+      ${isGroup ? `<div class="small mt">${cnt >= goal ? `✅ <b>단체 성립!</b> 1인 ${U.money(p.groupPrice || 0, cr)}` : `<b>${goal - cnt}명</b> 더 모이면 단체 요금 1인 ${U.money(p.groupPrice || 0, cr)}`}${save ? ` <span class="badge ok">1인 ${U.money(save, cr)} 절약</span>` : ''} <span class="muted">(정가 ${U.money(p.price || 0, cr)}${p.max ? ` · 최대 ${p.max}명` : ''})</span></div>` : ''}
+      ${expanded ? `<div class="mt">
+        ${p.meet ? `<div class="small">🤝 만나는 곳: ${esc(p.meet)}</div>` : ''}
+        ${p.desc ? `<p class="small" style="white-space:pre-wrap">${esc(p.desc)}</p>` : ''}
+        ${p.contact ? `<div class="small">📞 연락: ${/^https?:\/\//.test(p.contact) ? `<a href="${esc(p.contact)}" target="_blank" rel="noopener">${esc(p.contact)}</a>` : esc(p.contact)}</div>` : ''}
+        <div class="small muted mt">참여자: ${Object.values(p.members || {}).map(m => esc(m.name) + (m.count > 1 ? ` +${m.count - 1}` : '')).join(', ') || '없음'} · 글쓴이 ${esc(p.ownerName || '')}</div>
+        ${open && !joined ? `<div class="row mt"><input class="grow" type="text" id="sj_name_${p.id}" placeholder="닉네임" value="${esc(localStorage.getItem('tp_nick') || me()?.name || '')}" maxlength="12"><select id="sj_cnt_${p.id}" style="width:auto">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}">${n}명</option>`).join('')}</select><button class="btn pri" data-action="socJoin" data-id="${p.id}">참여하기</button></div>` : ''}
+        <div class="row mt">
+          ${joined && !mine ? `<button class="btn sm" data-action="socLeave" data-id="${p.id}">참여 취소</button>` : ''}
+          <button class="btn sm" data-action="socShare" data-id="${p.id}">📣 알리기</button>
+          <button class="btn sm" data-action="socToPlan" data-id="${p.id}">📅 내 일정에 넣기</button>
+          ${p.place?.lat ? `<a class="btn sm" href="${U.gmapsLink(p.place)}" target="_blank" rel="noopener">구글맵</a>` : ''}
+          ${mine ? `<button class="btn sm" data-action="socEdit" data-id="${p.id}">편집</button><button class="btn sm" data-action="socClose" data-id="${p.id}">${p.closed ? '다시 열기' : '마감하기'}</button><button class="btn sm bad" data-action="socDel" data-id="${p.id}">삭제</button>` : ''}
+        </div></div>` : `<div class="small muted mt" data-action="socOpen" data-id="${p.id}" style="cursor:pointer">자세히 보기 · 참여하기 ›</div>`}
+    </div>`;
+  }
+  function readSocialForm() {
+    const v = id => ($('#' + id)?.value || '').trim();
+    const dl = v('soc_deadline');
+    return {
+      type: $('#soc_type')?.value || 'companion', title: v('soc_title'), placeName: v('soc_place'), city: v('soc_city'), date: v('soc_date'), time: v('soc_time'), meet: v('soc_meet'),
+      max: +v('soc_max') || 0, min: +v('soc_min') || 0, price: +v('soc_price') || 0, groupPrice: +v('soc_gprice') || 0, currency: v('soc_cur') || cur(),
+      deadline: dl ? new Date(dl).getTime() : 0, contact: v('soc_contact'), desc: v('soc_desc'), ownerName: v('soc_owner'), myCount: +v('soc_mycnt') || 1
+    };
+  }
+  function socialModal(p) {
+    const t = p.type || 'companion', isGroup = t === 'group', s = S();
+    const editing = !!p.id && !!p.owner;
+    const dl = p.deadline ? new Date(p.deadline - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '';
+    showModal(`<h2>${editing ? '모집 글 고치기' : '모집 글 쓰기'}</h2>
+      <input type="hidden" id="soc_type" value="${t}">
+      <div class="chips">${Object.entries(SOC_TYPES).map(([k, x]) => `<button class="chip ${k === t ? 'on' : ''}" data-action="socType" data-type="${k}">${x.icon} ${x.label}</button>`).join('')}</div>
+      <p class="hint">${SOC_TYPES[t].hint}</p>
+      <label class="f">제목</label><input type="text" id="soc_title" maxlength="60" value="${esc(p.title || '')}" placeholder="${isGroup ? '루브르 박물관 단체 입장 같이해요' : t === 'raid' ? '토요일 저녁 몽마르트 야경 같이 가요' : '12/20 교토 하루 동행 구해요'}">
+      <label class="f">장소 (지도에서 찾아요)</label><input type="text" id="soc_place" value="${esc(p.place?.name || p.placeName || '')}" placeholder="예: 루브르 박물관">
+      <div class="row"><div class="grow"><label class="f">날짜</label><input type="date" id="soc_date" value="${esc(p.date || s.startDate || '')}"></div><div class="grow"><label class="f">시간</label><input type="time" id="soc_time" value="${esc(p.time || '')}"></div></div>
+      <label class="f">만나는 곳 (자세히)</label><input type="text" id="soc_meet" value="${esc(p.meet || '')}" placeholder="예: 피라미드 입구 앞 분수">
+      ${isGroup ? `<div class="row"><div class="grow"><label class="f">단체 최소 인원</label><input type="number" id="soc_min" min="2" value="${esc(p.min || 10)}"></div><div class="grow"><label class="f">최대 인원</label><input type="number" id="soc_max" min="0" value="${esc(p.max || '')}" placeholder="제한 없음"></div></div>
+      <div class="row"><div class="grow"><label class="f">1인 정가</label><input type="number" id="soc_price" value="${esc(p.price || '')}"></div><div class="grow"><label class="f">1인 단체가</label><input type="number" id="soc_gprice" value="${esc(p.groupPrice || '')}"></div><div style="width:90px"><label class="f">통화</label><select id="soc_cur">${['KRW', 'EUR', 'USD', 'JPY', 'GBP', 'CNY', 'TWD', 'THB', 'VND'].map(c => `<option ${c === (p.currency || cur()) ? 'selected' : ''}>${c}</option>`).join('')}</select></div></div>`
+      : `<label class="f">최대 인원 (나 포함)</label><input type="number" id="soc_max" min="2" value="${esc(p.max || 4)}">`}
+      <label class="f">모집 마감</label><input type="datetime-local" id="soc_deadline" value="${esc(dl)}">
+      <label class="f">연락 방법 (오픈채팅 링크 등, 공개돼요)</label><input type="text" id="soc_contact" value="${esc(p.contact || '')}" placeholder="https://open.kakao.com/o/...">
+      <label class="f">소개</label><textarea id="soc_desc" rows="3" maxlength="500">${esc(p.desc || '')}</textarea>
+      <div class="row"><div class="grow"><label class="f">내 닉네임</label><input type="text" id="soc_owner" maxlength="12" value="${esc(p.ownerName || localStorage.getItem('tp_nick') || me()?.name || '')}"></div>
+      ${editing ? '' : `<div style="width:110px"><label class="f">우리 일행</label><select id="soc_mycnt">${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}">${n}명</option>`).join('')}</select></div>`}</div>
+      <input type="hidden" id="soc_city" value="${esc(p.city || s.destination?.name || '')}">
+      <div class="actions"><button class="btn" data-action="closeModal">취소</button><button class="btn pri" id="soc_save" data-action="socSave" data-id="${editing ? p.id : ''}">${editing ? '저장' : '올리기'}</button></div>`);
+  }
 
   function memberModal(m, self) {
     const color = m.color || U.COLORS[members().length % U.COLORS.length];
@@ -813,7 +1221,10 @@
       planEdit(p => { p.days[+t.dataset.daystart].startTime = t.value; });
     } else if (t.id === 'planSel') { ui.planId = t.value; ui.dayIdx = 0; render(); }
     else if (t.id === 'foodRadius') ui.foodRadius = +t.value;
+    else if (t.id === 'socOld') { ui.socShowOld = t.checked; render(); }
   });
+  Social.onChange(() => { if (ui.tab === 'social' && !document.querySelector('#modalBack:not([hidden])') && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.closest('#panel'))) render(); });
+  setInterval(() => { if (ui.tab === 'social' && document.querySelector('#modalBack[hidden]') && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#panel input,#panel select'))) render(); }, 60000);
   Store.onChange((s, what) => { if (what === 'status') $('#syncBadge').textContent = Store.status; else render(); });
 
   // ---------- 시작 ----------
@@ -821,6 +1232,8 @@
     const h = new URLSearchParams(location.hash.slice(1));
     let id = h.get('trip');
     const imp = h.get('import');
+    const soc = h.get('social');
+    if (soc) { ui.tab = 'social'; ui.socOpen = soc; }
     if (!id) {
       const list = Object.entries(Store.trips()).sort((a, b) => b[1].updatedAt - a[1].updatedAt);
       id = list[0]?.[0] || U.id(10);
@@ -835,6 +1248,7 @@
     const s = S();
     if (s.destination) MapView.setCenter(s.destination, 12);
     render();
+    if (soc) return; // 모집 링크로 온 사람은 가족 여행 참여 창을 띄우지 않음
     if (!me()) {
       if (!members().length) memberModal({}, true);
       else A.whoami();
