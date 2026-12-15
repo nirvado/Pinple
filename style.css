@@ -106,3 +106,8 @@ textarea{min-height:60px}
 .tools select{width:auto;max-width:150px;padding:4px 6px}
 .icon-btn{white-space:nowrap}
 @media (max-width:520px){.sync{display:none}.trip-title{max-width:40vw}}
+
+.tb{display:inline-flex;align-items:center;gap:3px;font-size:12px;border:1px solid #f59e0b;border-radius:999px;padding:0 2px 0 7px;margin-left:4px;background:#fffbeb}
+.tb a{color:#b45309;text-decoration:none;font-weight:600}
+.tb input{width:52px;padding:1px 4px;font-size:12px;border:none;background:transparent;text-align:right}
+.tb.ok{border-color:#16a34a;background:#dcfce7}.tb.bad{border-color:#dc2626;background:#fee2e2}

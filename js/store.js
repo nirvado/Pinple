@@ -4,7 +4,7 @@
 const Store = (() => {
   let state = null, tripId = null, es = null, mode = 'local', status = '';
   const listeners = [];
-  const COLL = ['members', 'hotels', 'places', 'plans', 'expenses', 'flights'];
+  const COLL = ['members', 'hotels', 'places', 'plans', 'expenses', 'flights', 'tabelog'];
 
   function cfg() {
     let local = {};
@@ -19,7 +19,7 @@ const Store = (() => {
   function empty(id) {
     return {
       id, name: '우리 가족 여행', destination: null, startDate: '', endDate: '', currency: 'KRW',
-      members: {}, hotels: {}, places: {}, plans: {}, expenses: {}, flights: {}, finalPlanId: null, ownerId: null,
+      members: {}, hotels: {}, places: {}, plans: {}, expenses: {}, flights: {}, tabelog: {}, finalPlanId: null, ownerId: null,
       createdAt: Date.now()
     };
   }

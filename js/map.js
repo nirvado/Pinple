@@ -102,10 +102,10 @@ const MapView = (() => {
     const map = new Map(el, { center, zoom: 12, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: true });
     let objs = [];
     const info = new google.maps.InfoWindow();
-    const FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'types', 'primaryType', 'rating'];
+    const FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'types', 'primaryType', 'rating', 'userRatingCount'];
     const conv = p => ({
       name: p.displayName, address: p.formattedAddress || '', lat: p.location.lat(), lng: p.location.lng(),
-      placeId: p.id, types: [p.primaryType, ...(p.types || [])].filter(Boolean), rating: p.rating
+      placeId: p.id, types: [p.primaryType, ...(p.types || [])].filter(Boolean), rating: p.rating, ratingCount: p.userRatingCount
     });
     map.addListener('click', async e => {
       if (!e.placeId || !clickCb) return;
@@ -160,12 +160,15 @@ const MapView = (() => {
         return (places || []).map(conv);
       },
       async nearbyFood(c, radius = 900) {
-        const { places } = await Place.searchNearby({
-          fields: FIELDS, language: 'ko', maxResultCount: 20, rankPreference: 'POPULARITY',
+        // 인기순 + 가까운순 두 번 찾아서 합침 (한 번에 최대 20곳이라 평점 필터 후 너무 적어지지 않게)
+        const one = rankPreference => Place.searchNearby({
+          fields: FIELDS, language: 'ko', maxResultCount: 20, rankPreference,
           locationRestriction: { center: c, radius },
           includedPrimaryTypes: ['restaurant', 'cafe', 'coffee_shop', 'bakery', 'dessert_shop', 'ramen_restaurant', 'sushi_restaurant', 'japanese_restaurant', 'korean_restaurant', 'chinese_restaurant', 'italian_restaurant', 'pizza_restaurant', 'hamburger_restaurant', 'seafood_restaurant', 'steak_house', 'barbecue_restaurant', 'fast_food_restaurant', 'pastry_shop', 'ice_cream_shop', 'brunch_restaurant', 'thai_restaurant', 'vietnamese_restaurant', 'indian_restaurant', 'french_restaurant']
-        });
-        return (places || []).map(conv);
+        }).then(r => r.places || []);
+        const [a, b] = await Promise.all([one('POPULARITY'), one('DISTANCE').catch(() => [])]);
+        const seen = new Set();
+        return [...a, ...b].filter(p => !seen.has(p.id) && seen.add(p.id)).map(conv);
       }
     };
   }

@@ -8,7 +8,7 @@
     foodBase: null, foodRadius: 900, foodResults: [], foodFilter: 'all',
     wishFilter: 'all', planId: null, dayIdx: 0, memberFilter: 'all',
     pace: 0, startTime: '09:30', lastFit: '', pendingRender: false,
-    bookings: [], socFilter: 'all', socOpen: null, socShowOld: false
+    bookings: [], minGoogle: 4.0, minGoogleOn: true, minTabelog: 3.4, minTabelogOn: true, socFilter: 'all', socOpen: null, socShowOld: false
   };
   const DAY_COLORS = ['#2563eb', '#db2777', '#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#dc2626'];
   const EXP_CATS = { 숙소: '🏨', 식비: '🍽️', 교통: '🚌', 입장료: '🎟️', 쇼핑: '🛍️', 기타: '📦' };
@@ -139,6 +139,23 @@
   }
 
   // ---------- 탭 3: 맛집 ----------
+  // 타베로그: 공개 API가 없고 자동 수집이 약관상 금지라, 링크로 확인하고 점수를 적어 두면 걸러 줌
+  const tbKey = r => String(r.placeId || r.name || '').replace(/[.#$\[\]\/]/g, '_');
+  const tbScore = r => { const v = S().tabelog?.[tbKey(r)]; return v === undefined || v === null || v === '' ? null : Number(v); };
+  const isJapan = r => /일본|japan|日本/i.test(r?.address || '') || /일본|japan|日本/i.test(S().destination?.address || S().destination?.name || '');
+  const tbLink = r => 'https://www.google.com/search?q=' + encodeURIComponent(r.name + ' 食べログ');
+  function tbBox(r) {
+    if (!isJapan(r)) return '';
+    const sc = tbScore(r);
+    return `<span class="tb ${sc === null ? '' : sc >= ui.minTabelog ? 'ok' : 'bad'}"><a href="${tbLink(r)}" target="_blank" rel="noopener" title="타베로그 점수 확인">타베로그</a>
+      <input type="number" step="0.01" min="1" max="5" placeholder="?" value="${sc === null ? '' : sc}" data-tabelog="${esc(tbKey(r))}" title="타베로그 점수를 적으면 ${ui.minTabelog} 미만은 숨겨져요"></span>`;
+  }
+  function passFood(r) {
+    if (ui.minGoogleOn && MapView.kind === 'google' && !(Number(r.rating) >= ui.minGoogle)) return false;
+    const sc = tbScore(r);
+    if (ui.minTabelogOn && sc !== null && sc < ui.minTabelog) return false;
+    return true;
+  }
   function tabFood() {
     const hs = Object.values(S().hotels);
     if (!ui.foodBase && hs[0]) ui.foodBase = hs[0].id;
@@ -146,18 +163,24 @@
     const cands = placesOf('food');
     const groups = FOOD.group(cands);
     const existing = new Set(cands.map(p => p.placeId));
-    const res = ui.foodResults.filter(r => ui.foodFilter === 'all' || r.foodMain === ui.foodFilter);
-    const mainsInRes = [...new Set(ui.foodResults.map(r => r.foodMain))];
+    const passed = ui.foodResults.filter(passFood);
+    const hidden = ui.foodResults.length - passed.length;
+    const res = passed.filter(r => ui.foodFilter === 'all' || r.foodMain === ui.foodFilter);
+    const mainsInRes = [...new Set(passed.map(r => r.foodMain))];
+    const jp = isJapan(S().hotels[ui.foodBase]);
     return `<h2>🍽️ 맛집 후보</h2>
     <p class="hint">숙소 근처 식당을 추천받아 후보에 담고, 가족끼리 👍 투표하세요. 같은 종류(예: 스시집 2곳)를 고르면 자동으로 묶여요.</p>
     <div class="card"><b>숙소 근처 추천</b>
       ${hs.length ? `<div class="chips">${hs.map(h => `<button class="chip ${h.id === ui.foodBase ? 'on' : ''}" data-action="foodBase" data-id="${h.id}">🏨 ${esc(h.name)}</button>`).join('')}</div>
       <div class="row"><select class="grow" id="foodRadius">${[[500, '걸어서 5분 (500m)'], [900, '걸어서 10분 (900m)'], [1500, '1.5km'], [3000, '3km']].map(([v, t]) => `<option value="${v}" ${v == ui.foodRadius ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <button class="btn pri" data-action="findFood" ${base ? '' : 'disabled'}>${ui.busy.food ? '찾는 중…' : '근처 맛집 찾기'}</button></div>` : '<p class="hint">먼저 <a href="#" data-action="tab" data-tab="hotel">숙소</a>를 정하면 근처 식당을 추천해 드려요.</p>'}
-      ${ui.foodResults.length ? `<div class="chips mt"><button class="chip ${ui.foodFilter === 'all' ? 'on' : ''}" data-action="foodFilter" data-v="all">전체 ${ui.foodResults.length}</button>
+      <div class="chips mt">${MapView.kind === 'google' ? `<button class="chip ${ui.minGoogleOn ? 'on' : ''}" data-action="toggleMin" data-k="minGoogleOn">구글 ⭐${ui.minGoogle.toFixed(1)} 이상</button>` : ''}
+        ${jp ? `<button class="chip ${ui.minTabelogOn ? 'on' : ''}" data-action="toggleMin" data-k="minTabelogOn">타베로그 ${ui.minTabelog.toFixed(2)} 이상</button>` : ''}</div>
+      ${jp ? `<p class="hint small">타베로그는 공개 API가 없어 점수를 자동으로 못 가져와요. 식당 옆 "타베로그"를 눌러 점수를 보고 칸에 적으면, ${ui.minTabelog} 미만은 바로 숨겨지고 가족 모두에게 공유돼요.</p>` : ''}
+      ${ui.foodResults.length ? `${hidden ? `<p class="small muted">기준 미달 ${hidden}곳은 숨겼어요. 더 보려면 범위를 넓혀 보세요.</p>` : ''}<div class="chips mt"><button class="chip ${ui.foodFilter === 'all' ? 'on' : ''}" data-action="foodFilter" data-v="all">전체 ${passed.length}</button>
         ${mainsInRes.map(m => `<button class="chip ${ui.foodFilter === m ? 'on' : ''}" data-action="foodFilter" data-v="${m}">${FOOD.MAINS[m].icon} ${FOOD.MAINS[m].label}</button>`).join('')}</div>
         <div class="results list">${res.map(r => `<div class="item"><div class="body"><div class="name">${esc(r.name)}</div>
-          <div class="meta"><span class="badge">${FOOD.MAINS[r.foodMain].icon} ${FOOD.MAINS[r.foodMain].label}${r.foodSub ? ' · ' + esc(r.foodSub) : ''}</span> ${r.dist ? Math.round(r.dist * 1000) + 'm' : ''} ${r.rating ? '⭐' + r.rating : ''}</div></div>
+          <div class="meta"><span class="badge">${FOOD.MAINS[r.foodMain].icon} ${FOOD.MAINS[r.foodMain].label}${r.foodSub ? ' · ' + esc(r.foodSub) : ''}</span> ${r.dist ? Math.round(r.dist * 1000) + 'm' : ''} ${r.rating ? '<b>⭐' + r.rating + '</b>' + (r.ratingCount ? ` <span class="muted">(${r.ratingCount})</span>` : '') : '<span class="muted">평점 없음</span>'} ${tbBox(r)}</div></div>
           ${existing.has(r.placeId) ? '<span class="badge ok">담음</span>' : `<button class="btn sm pri" data-action="addFood" data-i="${ui.foodResults.indexOf(r)}">+ 후보</button>`}</div>`).join('')}</div>` : ''}
     </div>
     <div class="card"><b>직접 검색해서 추가</b>${searchBox('food', '식당 이름 검색')}</div>
@@ -168,7 +191,7 @@
   function foodItem(p) {
     const by = mem(p.addedBy);
     return `<div class="item"><div class="body"><div class="name">${esc(p.name)} ${bookingBadge(p)}</div>
-      <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.memo ? '· ' + esc(p.memo) : ''}</div>
+      <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.rating ? '⭐' + p.rating : ''} ${tbBox(p)} ${p.memo ? '· ' + esc(p.memo) : ''}</div>
       <div class="tools"><select class="btn sm" data-catfor="${p.id}">${Object.entries(FOOD.MAINS).map(([k, m]) => `<option value="${k}" ${k === p.foodMain ? 'selected' : ''}>${m.icon} ${m.label}</option>`).join('')}</select>
       <select class="btn sm" data-subfor="${p.id}"><option value="">세부 종류 없음</option>${FOOD.subsOf(p.foodMain).map(s => `<option ${s === p.foodSub ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
       ${placeLinks(p)}<button class="btn sm" data-action="editPlace" data-id="${p.id}">메모</button><button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>
@@ -465,6 +488,7 @@
     const exists = Object.values(S().places).find(p => p.placeId && p.placeId === r.placeId && p.kind === kind);
     if (exists) { toast('이미 들어 있어요'); return null; }
     const p = { id: U.id(8), kind, name: r.name, address: r.address || '', lat: r.lat, lng: r.lng, placeId: r.placeId || '', types: (r.types || []).slice(0, 6), addedBy: meId() || '', createdAt: Date.now() };
+    if (r.rating) p.rating = r.rating;
     if (kind === 'food') { const c = FOOD.classify(r.name, r.types || []); p.foodMain = c.main; p.foodSub = c.sub; }
     if (kind === 'spot') p.durationMin = 90;
     if (meId()) p.votes = { [meId()]: 1 };
@@ -544,6 +568,7 @@
       ui.busy.food = false; render();
     },
     foodFilter(d) { ui.foodFilter = d.v; render(); },
+    toggleMin(d) { ui[d.k] = !ui[d.k]; render(); },
     addFood(d) { const p = newPlace(ui.foodResults[+d.i], 'food'); if (p) toast(`후보에 추가: ${FOOD.MAINS[p.foodMain].label}${p.foodSub ? ' · ' + p.foodSub : ''}`); },
     vote(d) {
       if (!meId()) return A.whoami();
@@ -1244,6 +1269,12 @@
       planEdit(p => { p.days[+t.dataset.daystart].startTime = t.value; });
     } else if (t.id === 'planSel') { ui.planId = t.value; ui.dayIdx = 0; render(); }
     else if (t.id === 'foodRadius') ui.foodRadius = +t.value;
+    else if (t.dataset.tabelog !== undefined) {
+      const v = t.value.trim() === '' ? null : Math.round(Number(t.value) * 100) / 100;
+      if (v !== null && !(v >= 1 && v <= 5)) { toast('타베로그 점수는 1~5 사이예요'); return; }
+      Store.set('tabelog/' + t.dataset.tabelog, v);
+      if (v !== null && v < ui.minTabelog) toast(`타베로그 ${v}점이라 기준(${ui.minTabelog}) 미만으로 숨겼어요`);
+    }
     else if (t.id === 'socOld') { ui.socShowOld = t.checked; render(); }
   });
   Social.onChange(() => { if (ui.tab === 'social' && !document.querySelector('#modalBack:not([hidden])') && !(document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && document.activeElement.closest('#panel'))) render(); });
