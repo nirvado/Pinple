@@ -1,0 +1,181 @@
+// 지도 어댑터: Google Maps 키가 있으면 구글 지도 + Places, 없으면 OpenStreetMap(Leaflet) + Nominatim/Overpass
+const MapView = (() => {
+  let impl = null;
+  const DEFAULT = { lat: 37.5665, lng: 126.978 };
+
+  // ---------- 공통: OSM 검색 ----------
+  async function osmSearch(q, near) {
+    const p = new URLSearchParams({ q, format: 'jsonv2', limit: '10', 'accept-language': 'ko', addressdetails: '0', extratags: '1' });
+    if (near) {
+      const d = 0.6;
+      p.set('viewbox', [near.lng - d, near.lat + d, near.lng + d, near.lat - d].join(','));
+    }
+    const r = await fetch('https://nominatim.openstreetmap.org/search?' + p);
+    const arr = await r.json();
+    return arr.map(x => ({
+      name: x.name || x.display_name.split(',')[0],
+      address: x.display_name,
+      lat: +x.lat, lng: +x.lon,
+      placeId: 'osm:' + x.osm_type + x.osm_id,
+      types: [x.category, x.type, x.extratags?.cuisine || ''].filter(Boolean)
+    }));
+  }
+  async function osmNearbyFood(c, radius = 900) {
+    const q = `[out:json][timeout:20];(nwr["amenity"~"^(restaurant|cafe|fast_food|ice_cream|pub|bar)$"]["name"](around:${radius},${c.lat},${c.lng});nwr["shop"~"^(bakery|pastry|confectionery)$"]["name"](around:${radius},${c.lat},${c.lng}););out center 80;`;
+    const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    const j = await r.json();
+    return (j.elements || []).map(e => {
+      const t = e.tags || {};
+      const lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon;
+      return {
+        name: t['name:ko'] || t.name, address: [t['addr:city'], t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' '),
+        lat, lng, placeId: 'osm:' + e.type + e.id,
+        types: [t.amenity, t.shop, ...(t.cuisine || '').split(/[;,]/)].filter(Boolean)
+      };
+    }).filter(x => x.lat && x.name);
+  }
+
+  // ---------- Leaflet ----------
+  function leaflet(el, center) {
+    const map = L.map(el, { zoomControl: true }).setView([center.lat, center.lng], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+    let layer = L.layerGroup().addTo(map);
+    return {
+      kind: 'osm',
+      setCenter(c, z = 13) { map.setView([c.lat, c.lng], z); },
+      draw({ markers = [], lines = [] }) {
+        layer.clearLayers();
+        lines.forEach(l => {
+          if (l.points.length > 1) L.polyline(l.points.map(p => [p.lat, p.lng]), { color: l.color || '#2563eb', weight: 4, opacity: .75, dashArray: l.dash ? '6 8' : null }).addTo(layer);
+        });
+        markers.forEach(m => {
+          const icon = L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 28], popupAnchor: [0, -26], html: `<div class="pin" style="background:${m.color || '#2563eb'}"><span>${U.esc(m.label || '')}</span></div>` });
+          const mk = L.marker([m.lat, m.lng], { icon, zIndexOffset: m.z || 0 }).addTo(layer);
+          if (m.title) mk.bindPopup(`<b>${U.esc(m.title)}</b>${m.sub ? '<br>' + U.esc(m.sub) : ''}<br><a href="${U.gmapsLink(m.place || m)}" target="_blank" rel="noopener">구글 지도에서 보기</a>`);
+        });
+      },
+      fit(points) {
+        if (!points.length) return;
+        if (points.length === 1) return map.setView([points[0].lat, points[0].lng], 14);
+        map.fitBounds(points.map(p => [p.lat, p.lng]), { padding: [30, 30], maxZoom: 15 });
+      },
+      center() { const c = map.getCenter(); return { lat: c.lat, lng: c.lng }; },
+      invalidate() { map.invalidateSize(); },
+      search: osmSearch,
+      nearbyFood: osmNearbyFood
+    };
+  }
+
+  // ---------- Google ----------
+  function loadGoogle(key) {
+    return new Promise((res, rej) => {
+      if (window.google?.maps?.importLibrary) return res();
+      window.__gmReady = res;
+      const s = document.createElement('script');
+      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&v=weekly&language=ko&loading=async&callback=__gmReady`;
+      s.async = true;
+      s.onerror = rej;
+      document.head.appendChild(s);
+      setTimeout(() => rej(new Error('timeout')), 12000);
+    });
+  }
+  async function google_(el, center) {
+    const { Map } = await google.maps.importLibrary('maps');
+    const { Place } = await google.maps.importLibrary('places');
+    const map = new Map(el, { center, zoom: 12, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: true });
+    let objs = [];
+    const info = new google.maps.InfoWindow();
+    const FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'types', 'primaryType', 'rating'];
+    const conv = p => ({
+      name: p.displayName, address: p.formattedAddress || '', lat: p.location.lat(), lng: p.location.lng(),
+      placeId: p.id, types: [p.primaryType, ...(p.types || [])].filter(Boolean), rating: p.rating
+    });
+    return {
+      kind: 'google',
+      setCenter(c, z = 13) { map.setCenter(c); map.setZoom(z); },
+      draw({ markers = [], lines = [] }) {
+        objs.forEach(o => o.setMap(null));
+        objs = [];
+        lines.forEach(l => {
+          if (l.points.length < 2) return;
+          objs.push(new google.maps.Polyline({
+            map, path: l.points, strokeColor: l.color || '#2563eb', strokeOpacity: l.dash ? 0 : .8, strokeWeight: 4,
+            icons: l.dash ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, scale: 3 }, offset: '0', repeat: '14px' }] : []
+          }));
+        });
+        markers.forEach(m => {
+          const mk = new google.maps.Marker({
+            map, position: { lat: m.lat, lng: m.lng }, zIndex: 100 + (m.z || 0),
+            label: m.label ? { text: String(m.label), color: '#fff', fontSize: '12px', fontWeight: '700' } : undefined,
+            icon: { path: google.maps.SymbolPath.CIRCLE, scale: 13, fillColor: m.color || '#2563eb', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }
+          });
+          if (m.title) mk.addListener('click', () => {
+            info.setContent(`<b>${U.esc(m.title)}</b>${m.sub ? '<br>' + U.esc(m.sub) : ''}<br><a href="${U.gmapsLink(m.place || m)}" target="_blank" rel="noopener">구글 지도에서 보기</a>`);
+            info.open({ map, anchor: mk });
+          });
+          objs.push(mk);
+        });
+      },
+      fit(points) {
+        if (!points.length) return;
+        if (points.length === 1) { map.setCenter(points[0]); map.setZoom(15); return; }
+        const b = new google.maps.LatLngBounds();
+        points.forEach(p => b.extend(p));
+        map.fitBounds(b, 40);
+      },
+      center() { const c = map.getCenter(); return { lat: c.lat(), lng: c.lng() }; },
+      invalidate() { },
+      async search(q, near) {
+        const req = { textQuery: q, fields: FIELDS, language: 'ko', maxResultCount: 10 };
+        if (near) req.locationBias = { center: near, radius: 30000 };
+        const { places } = await Place.searchByText(req);
+        return (places || []).map(conv);
+      },
+      async nearbyFood(c, radius = 900) {
+        const { places } = await Place.searchNearby({
+          fields: FIELDS, language: 'ko', maxResultCount: 20, rankPreference: 'POPULARITY',
+          locationRestriction: { center: c, radius },
+          includedTypes: ['restaurant', 'cafe', 'coffee_shop', 'bakery', 'dessert_shop']
+        });
+        return (places || []).map(conv);
+      }
+    };
+  }
+
+  async function init(el, center) {
+    center = center || DEFAULT;
+    const key = Store.cfg().googleMapsApiKey;
+    if (key) {
+      try {
+        await loadGoogle(key);
+        impl = await google_(el, center);
+        return impl;
+      } catch (e) {
+        console.warn('Google Maps 로드 실패, OSM으로 전환', e);
+        el.innerHTML = '';
+      }
+    }
+    impl = leaflet(el, center);
+    return impl;
+  }
+
+  return {
+    init,
+    get kind() { return impl?.kind; },
+    draw: o => impl?.draw(o),
+    fit: p => impl?.fit(p),
+    setCenter: (c, z) => impl?.setCenter(c, z),
+    center: () => impl?.center() || DEFAULT,
+    invalidate: () => impl?.invalidate(),
+    async search(q, near) {
+      try { return await impl.search(q, near); }
+      catch (e) { console.warn(e); if (impl.kind === 'google') return osmSearch(q, near); throw e; }
+    },
+    async nearbyFood(c, r) {
+      try { return await impl.nearbyFood(c, r); }
+      catch (e) { console.warn(e); if (impl.kind === 'google') return osmNearbyFood(c, r); throw e; }
+    }
+  };
+})();

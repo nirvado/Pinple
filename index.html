@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>우리 가족 여행 플래너</title>
+<meta name="description" content="가족·친구와 가고 싶은 곳을 모으고 투표해서 일정을 짜는 여행 플래너">
+<meta property="og:title" content="우리 가족 여행 플래너">
+<meta property="og:description" content="가고 싶은 곳을 적고 투표해서 함께 일정을 짜요">
+<meta name="theme-color" content="#2563eb">
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <button class="trip-title" data-action="tab" data-tab="trip" id="tripTitle">여행</button>
+  <span class="sync" id="syncBadge" title="저장 상태"></span>
+  <div class="spacer"></div>
+  <button class="icon-btn" data-action="share" title="초대·공유">👨‍👩‍👧 초대</button>
+  <button class="me-btn" data-action="whoami" id="meBtn" title="나">?</button>
+  <button class="icon-btn" data-action="settings" title="설정">⚙️</button>
+</header>
+<main class="layout">
+  <section id="map" class="map"></section>
+  <section class="panel">
+    <nav class="tabs" id="tabs">
+      <button data-action="tab" data-tab="trip"><b>1</b>여행</button>
+      <button data-action="tab" data-tab="hotel"><b>2</b>숙소</button>
+      <button data-action="tab" data-tab="food"><b>3</b>맛집</button>
+      <button data-action="tab" data-tab="wish"><b>4</b>가고싶은곳</button>
+      <button data-action="tab" data-tab="route"><b>5</b>추천루트</button>
+      <button data-action="tab" data-tab="plan"><b>6</b>일정</button>
+      <button data-action="tab" data-tab="cost"><b>7</b>비용</button>
+    </nav>
+    <div class="panel-body" id="panel"></div>
+  </section>
+</main>
+<div class="modal-back" id="modalBack" hidden>
+  <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="lib/leaflet.js"></script>
+<script src="config.js"></script>
+<script src="js/util.js"></script>
+<script src="js/food.js"></script>
+<script src="js/store.js"></script>
+<script src="js/map.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
