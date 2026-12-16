@@ -381,7 +381,8 @@
     </div>
     <div class="row"><button class="btn" data-action="itemAdd">+ 장소 추가</button><button class="btn" data-action="reoptimize">🔀 이 날 순서 최적화</button>
       <a class="btn" target="_blank" rel="noopener" href="${U.gmapsDirLink(dayPts)}">구글맵 길찾기</a></div>
-    <div class="row mt"><button class="btn" data-action="shareText">📋 일정 텍스트 복사 (카톡 붙여넣기용)</button></div>`;
+    <div class="row mt"><button class="btn" data-action="shareText">📋 일정 텍스트 복사 (카톡 붙여넣기용)</button>
+      <button class="btn bad" data-action="askClearPlan">🗑️ 일정 비우기</button></div>`;
   }
   function planEdit(fn) {
     const plan = JSON.parse(JSON.stringify(currentPlan()));
@@ -882,6 +883,24 @@
       Store.set('expenses/' + id, { ...old, id, title, amount, method, category: $(`#${pf}_cat`).value, payer: $(`#${pf}_payer`).value, date: $(`#${pf}_date`).value, split: split.length === members().length ? [] : split, ref: d.ref || old.ref || '', createdAt: old.createdAt || Date.now() });
       toast('저장했어요');
       if (!$('#modalBack').hidden) closeModal(); else render();
+    },
+    askClearPlan() {
+      const plan = currentPlan(); if (!plan) return;
+      const di = ui.dayIdx, n = plan.days.reduce((a, d) => a + d.items.length, 0), nd = plan.days[di]?.items.length || 0;
+      showModal(`<h2>🗑️ 일정 비우기</h2>
+        <p class="hint">"${esc(plan.name)}" 일정에 담긴 장소만 빼요. 맛집 후보·가고 싶은 곳 목록과 비용 기록은 그대로 남아요.</p>
+        <div class="list">
+          <button class="btn wide" data-action="clearPlan" data-all="" ${nd ? '' : 'disabled'}>${U.dayLabel(plan.days[di]?.date, di)}만 비우기 (${nd}곳)</button>
+          <button class="btn bad wide mt" data-action="clearPlan" data-all="1" ${n ? '' : 'disabled'}>전체 일정 비우기 (${plan.days.length}일 · ${n}곳)</button>
+        </div>
+        <p class="small muted mt">비운 뒤 다시 채우려면 추천 루트에서 새로 만들거나 + 장소 추가로 넣으면 돼요.</p>
+        <div class="actions"><button class="btn" data-action="closeModal">취소</button></div>`);
+    },
+    clearPlan(d) {
+      const di = ui.dayIdx;
+      planEdit(p => p.days.forEach((day, i) => { if (d.all || i === di) day.items = []; }));
+      closeModal();
+      toast(d.all ? '전체 일정을 비웠어요' : '이 날 일정을 비웠어요');
     },
     pickMethod(d, el) { el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); },
     payFood(d) {
