@@ -42,6 +42,18 @@ const U = {
     const mode = U.leg(km).mode === 'walk' ? 'walking' : 'transit';
     return `https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=${mode}`;
   },
+  // 구글 가격대 → "¥2,000~3,000" / "¥10,000~" / 없으면 단계(저렴·보통·비쌈)
+  priceText(level, range) {
+    const SYM = { JPY: '¥', KRW: '₩', USD: '$', EUR: '€', GBP: '£', CNY: 'CN¥', TWD: 'NT$', THB: '฿' };
+    const num = m => m && m.units != null ? Number(m.units).toLocaleString('en-US') : '';
+    const s = range && range.startPrice, e = range && range.endPrice;
+    if (s || e) {
+      const c = (s || e).currencyCode || '', sym = SYM[c] || (c ? c + ' ' : '');
+      if (s && e) return `${sym}${num(s)}~${num(e)}`;
+      return s ? `${sym}${num(s)}~` : `~${sym}${num(e)}`;
+    }
+    return { FREE: '무료', INEXPENSIVE: '저렴', MODERATE: '보통', EXPENSIVE: '비쌈', VERY_EXPENSIVE: '매우 비쌈' }[level] || '';
+  },
   hm(min) {
     min = Math.max(0, Math.round(min));
     return String(Math.floor(min / 60) % 24).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0');

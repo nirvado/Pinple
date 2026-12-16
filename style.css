@@ -203,3 +203,4 @@ input[type=datetime-local]{width:100%;padding:9px 10px;border:1px solid var(--li
 .pe-tools{display:flex;border-top:1px solid #1f2937;overflow-x:auto}
 .pe-tools button{flex:1 0 auto;border:0;background:none;color:#94a3b8;padding:12px 10px;font-size:13px;border-top:2px solid transparent}
 .pe-tools button.on{color:#fff;border-top-color:var(--pri);font-weight:600}
+.price{color:#b45309;font-weight:600;white-space:nowrap}
