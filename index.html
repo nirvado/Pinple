@@ -8,8 +8,15 @@
 <meta property="og:title" content="우리 가족 여행 플래너">
 <meta property="og:description" content="가고 싶은 곳을 적고 투표해서 함께 일정을 짜요">
 <meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pinple">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="style.css?v=1797438603">
+<link rel="stylesheet" href="style.css?v=1797438847">
 </head>
 <body>
 <header class="topbar">
@@ -36,6 +43,7 @@
       <button data-action="tab" data-tab="route"><b>5</b>추천루트</button>
       <button data-action="tab" data-tab="plan"><b>6</b>일정</button>
       <button data-action="tab" data-tab="cost"><b>7</b>비용</button>
+      <button data-action="tab" data-tab="log" class="tab-log"><b>📷</b>기록</button>
       <button data-action="tab" data-tab="social" class="tab-social"><b>🌏</b>소셜</button>
     </nav>
     <div class="panel-body" id="panel"></div>
@@ -45,15 +53,20 @@
   <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
 </div>
 <div class="toast" id="toast" hidden></div>
+<input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="albIn" accept="image/*" multiple hidden>
 <script src="lib/leaflet.js"></script>
-<script src="config.js?v=1797438603"></script>
-<script src="js/util.js?v=1797438603"></script>
-<script src="js/food.js?v=1797438603"></script>
-<script src="js/store.js?v=1797438603"></script>
-<script src="js/map.js?v=1797438603"></script>
-<script src="js/planner.js?v=1797438603"></script>
-<script src="js/mail.js?v=1797438603"></script>
-<script src="js/social.js?v=1797438603"></script>
-<script src="js/app.js?v=1797438603"></script>
+<script src="config.js?v=1797438847"></script>
+<script src="js/util.js?v=1797438847"></script>
+<script src="js/food.js?v=1797438847"></script>
+<script src="js/store.js?v=1797438847"></script>
+<script src="js/map.js?v=1797438847"></script>
+<script src="js/planner.js?v=1797438847"></script>
+<script src="js/mail.js?v=1797438847"></script>
+<script src="js/social.js?v=1797438847"></script>
+<script src="js/journal.js?v=1797438847"></script>
+<script src="js/editor.js?v=1797438847"></script>
+<script src="js/app.js?v=1797438847"></script>
+<script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>

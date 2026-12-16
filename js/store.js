@@ -4,7 +4,7 @@
 const Store = (() => {
   let state = null, tripId = null, es = null, mode = 'local', status = '';
   const listeners = [];
-  const COLL = ['members', 'hotels', 'places', 'plans', 'expenses', 'flights', 'tabelog'];
+  const COLL = ['members', 'hotels', 'places', 'plans', 'expenses', 'flights', 'tabelog', 'visits', 'photos'];
 
   function cfg() {
     let local = {};
@@ -19,7 +19,7 @@ const Store = (() => {
   function empty(id) {
     return {
       id, name: '우리 가족 여행', destination: null, startDate: '', endDate: '', currency: 'KRW',
-      members: {}, hotels: {}, places: {}, plans: {}, expenses: {}, flights: {}, tabelog: {}, finalPlanId: null, ownerId: null,
+      members: {}, hotels: {}, places: {}, plans: {}, expenses: {}, flights: {}, tabelog: {}, visits: {}, photos: {}, finalPlanId: null, ownerId: null,
       createdAt: Date.now()
     };
   }
@@ -174,6 +174,7 @@ const Store = (() => {
       const r = await fetch(`${dbUrl()}/trips/${id}.json`, { method: 'PUT', body: JSON.stringify({ deleted: true, deletedAt: Date.now() }) });
       if (!r.ok) throw new Error('DB ' + r.status);
     }
+    if (dbUrl()) fetch(`${dbUrl()}/trips/${id}-photos.json`, { method: 'DELETE' }).catch(() => { });
     if (id === tripId && es) { es.close(); es = null; }
     remove(id);
   }
@@ -185,6 +186,7 @@ const Store = (() => {
 
   return {
     open, set, patch, mergeIn, replaceAll, trips, remove, removeEverywhere, cfg, get deletedTrip() { return deletedTrip; },
+    dbUrl,
     get state() { return state; }, get tripId() { return tripId; }, get mode() { return mode; }, get status() { return status; },
     onChange(f) { listeners.push(f); },
     saveCfg(c) { localStorage.setItem('tp_cfg', JSON.stringify(c)); }

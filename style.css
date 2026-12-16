@@ -156,4 +156,51 @@ body.panel-hidden .panel-toggle::before{content:'◀'}
 .ritem .grow,.rday-head .grow{flex:1;min-width:0}
 .rleg{font-size:11px;color:var(--sub);margin:2px 0 0 46px}
 .item .name.pick{cursor:pointer}.item .name.pick:hover{color:var(--pri);text-decoration:underline}.item.sel{border-color:#dc2626;box-shadow:0 0 0 2px #fecaca}
+
+/* 여행 기록 · 사진 */
+input[type=datetime-local]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.jgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;margin-top:8px}
+.jthumb{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:#e5e7eb;cursor:pointer;display:block}
+.jvisit .name{font-weight:600}
+.jnote{font-size:13px;margin-top:6px;line-height:1.5;word-break:break-word}
+.stars{color:#f59e0b;letter-spacing:-1px}
+.jstars{display:flex;gap:4px}
+.jstars button{border:0;background:none;font-size:28px;line-height:1;color:#d1d5db;padding:0 2px}
+.jstars button.on{color:#f59e0b}
+.jbar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:4px}
+.jbar .bar{background:var(--ok)}
+.jview{background:#111;border-radius:12px;overflow:hidden;display:flex;justify-content:center;min-height:120px}
+.jfull{max-width:100%;max-height:52vh;display:block;object-fit:contain}
+.modal .actions .grow{flex:1}
+.phpin{width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45);object-fit:cover;display:block;background:#7c3aed}
+.tabs button.tab-log b{background:none;font-size:13px;width:auto;margin-right:2px}
+
+/* 사진 보정·꾸미기 */
+.pe{position:fixed;inset:0;z-index:2500;background:#0b0f19;color:#fff;display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+.pe-top{display:flex;gap:6px;align-items:center;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}
+.pe .btn{background:#1f2937;border-color:#374151;color:#fff}
+.pe .btn.pri{background:var(--pri);border-color:var(--pri)}
+.pe .btn.bad{color:#fca5a5}
+.pe .grow{flex:1;min-width:0}
+.pe-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px;overflow:hidden}
+.pe-stage canvas{max-width:100%;max-height:100%;touch-action:none;border-radius:4px;box-shadow:0 2px 14px rgba(0,0,0,.5)}
+.pe-panel{padding:8px 12px;min-height:92px;max-height:34vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.pe-row{display:flex;gap:8px;align-items:center}
+.pe-sl{display:flex;align-items:center;gap:10px;font-size:13px}
+.pe-sl span{width:46px;color:#cbd5e1;flex:0 0 auto}
+.pe-sl input{flex:1;min-width:0;accent-color:var(--pri)}
+.pe-sl b{width:30px;text-align:right;font-weight:500;font-variant-numeric:tabular-nums;color:#cbd5e1}
+.pe-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.pe-chips .chip{flex:0 0 auto;background:#1f2937;border-color:#374151;color:#fff}
+.pe-chips .chip.on{background:var(--pri);border-color:var(--pri)}
+.pe-colors{display:flex;gap:8px;flex-wrap:wrap}
+.pe-colors button{width:28px;height:28px;border-radius:50%;border:2px solid #374151}
+.pe-colors button.on{box-shadow:0 0 0 2px #0b0f19,0 0 0 4px #fff}
+.pe-stickers{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.pe-stickers button{border:0;background:#1f2937;border-radius:8px;font-size:22px;padding:6px 0}
+.pe-hint{color:#94a3b8}
+.pe input[type=text]{background:#1f2937;border-color:#374151;color:#fff}
+.pe-tools{display:flex;border-top:1px solid #1f2937;overflow-x:auto}
+.pe-tools button{flex:1 0 auto;border:0;background:none;color:#94a3b8;padding:12px 10px;font-size:13px;border-top:2px solid transparent}
+.pe-tools button.on{color:#fff;border-top-color:var(--pri);font-weight:600}
 .price{color:#b45309;font-weight:600;white-space:nowrap}
