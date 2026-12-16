@@ -567,9 +567,13 @@
   const priceTried = new Set();
   function backfillPrices() {
     if (MapView.kind !== 'google') return;
-    placesOf('food').filter(p => p.placeId && p.price === undefined && !priceTried.has(p.id)).slice(0, 15).forEach(p => {
+    placesOf('food').filter(p => p.placeId && (p.price === undefined || p.ratingCount === undefined) && !priceTried.has(p.id)).slice(0, 15).forEach(p => {
       priceTried.add(p.id);
-      MapView.price(p.placeId).then(v => Store.set(`places/${p.id}/price`, v || '')).catch(e => console.warn(e));
+      MapView.price(p.placeId).then(v => {
+        const up = { [`places/${p.id}/price`]: v.price || '', [`places/${p.id}/ratingCount`]: v.ratingCount || 0 };
+        if (v.rating) up[`places/${p.id}/rating`] = v.rating;
+        Store.patch(up);
+      }).catch(e => console.warn(e));
     });
   }
 

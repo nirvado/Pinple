@@ -122,8 +122,8 @@ const MapView = (() => {
       kind: 'google',
       async price(placeId) {
         const p = new Place({ id: placeId });
-        await p.fetchFields({ fields: ['priceLevel', 'priceRange'] });
-        return priceOf(p);
+        await p.fetchFields({ fields: ['priceLevel', 'priceRange', 'rating', 'userRatingCount'] });
+        return { price: priceOf(p), rating: p.rating, ratingCount: p.userRatingCount };
       },
       popup(pos, html) { info.setContent(html); info.setPosition(pos); info.open({ map }); },
       closePopup() { info.close(); },
@@ -206,7 +206,7 @@ const MapView = (() => {
     center: () => impl?.center() || DEFAULT,
     invalidate: () => impl?.invalidate(),
     onPlaceClick(cb) { clickCb = cb; },
-    price: id => impl?.price ? impl.price(id) : Promise.resolve(''),
+    price: id => impl?.price ? impl.price(id) : Promise.resolve({}),
     popup: (pos, html) => impl?.popup(pos, html),
     closePopup: () => impl?.closePopup(),
     async search(q, near) {
