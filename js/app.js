@@ -479,6 +479,7 @@
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="btn sm ${food ? 'pri' : ''}" data-action="mapAdd" data-kind="food">🍽️ 맛집 후보</button>
         <button class="btn sm ${food ? '' : 'pri'}" data-action="mapAdd" data-kind="spot">📍 가고 싶은 곳</button>
+        <button class="btn sm" data-action="mapAdd" data-kind="hotel">🏨 숙소</button>
         <a class="btn sm" href="${U.gmapsLink(r)}" target="_blank" rel="noopener">구글맵</a></div></div>`;
   }
   MapView.onPlaceClick(r => { ui.mapPick = r; MapView.popup(r, mapPickHtml(r)); });
@@ -500,8 +501,27 @@
   const A = {
     tab(d) { ui.tab = d.tab; localStorage.setItem('tp_tab', ui.tab); $('#panel').scrollTop = 0; render(); setTimeout(() => MapView.invalidate(), 50); },
     closeModal,
+    async gSearch() {
+      const q = $('#gq').value.trim(), box = $('#gresults');
+      if (!q) { box.hidden = true; return; }
+      box.hidden = false; box.innerHTML = '<div class="small muted" style="padding:10px">찾는 중…</div>';
+      try {
+        const near = MapView.center();
+        ui.gResults = await MapView.search(q, near);
+        box.innerHTML = ui.gResults.length ? ui.gResults.map((r, i) => `<button type="button" data-action="gPick" data-i="${i}"><b>${esc(r.name)}</b>${r.rating ? ` <span class="small" style="display:inline">⭐${r.rating}</span>` : ''}<span class="small">${esc(r.address || '')}</span></button>`).join('')
+          : '<div class="small muted" style="padding:10px">결과가 없어요</div>';
+      } catch (e) { console.warn(e); box.innerHTML = '<div class="small muted" style="padding:10px">검색에 실패했어요</div>'; }
+    },
+    gPick(d) {
+      const r = ui.gResults[+d.i]; if (!r) return;
+      $('#gresults').hidden = true; $('#gq').blur();
+      MapView.setCenter(r, 16);
+      ui.mapPick = r;
+      setTimeout(() => MapView.popup(r, mapPickHtml(r)), 150);
+    },
     mapAdd(d) {
       const r = ui.mapPick; if (!r) return;
+      if (d.kind === 'hotel') { MapView.closePopup(); hotelModal({ id: U.id(8), name: r.name, address: r.address || '', lat: r.lat, lng: r.lng, placeId: r.placeId || '' }, true); return; }
       const p = newPlace(r, d.kind);
       MapView.closePopup();
       if (p) toast(d.kind === 'food' ? `맛집 후보에 추가: ${FOOD.MAINS[p.foodMain].label}${p.foodSub ? ' · ' + p.foodSub : ''}` : '가고 싶은 곳에 추가했어요');
@@ -1244,6 +1264,7 @@
     const fn = A[el.dataset.action];
     if (fn) { e.preventDefault(); fn({ ...el.dataset }, el, e); }
   });
+  document.addEventListener('click', e => { if (!e.target.closest('#gsearch')) { const b = $('#gresults'); if (b) b.hidden = true; } });
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.dataset?.enter) { e.preventDefault(); A[e.target.dataset.enter]({ ...e.target.dataset }); }
   });

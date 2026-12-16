@@ -7,7 +7,7 @@
 html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;color:var(--ink);background:var(--bg);font-size:15px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
-.topbar{height:var(--topbar);display:flex;align-items:center;gap:8px;padding:0 10px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:500}
+.topbar{height:var(--topbar);display:flex;align-items:center;gap:8px;padding:0 10px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1500}
 .trip-title{border:0;background:none;font-weight:700;font-size:17px;max-width:45vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px}
 .spacer{flex:1}
 .sync{font-size:12px;color:var(--sub)}
@@ -111,3 +111,13 @@ textarea{min-height:60px}
 .tb a{color:#b45309;text-decoration:none;font-weight:600}
 .tb input{width:52px;padding:1px 4px;font-size:12px;border:none;background:transparent;text-align:right}
 .tb.ok{border-color:#16a34a;background:#dcfce7}.tb.bad{border-color:#dc2626;background:#fee2e2}
+
+.gsearch{position:relative;flex:0 1 300px;min-width:110px}
+.gsearch input{width:100%;padding:7px 12px;border:1px solid var(--line);border-radius:999px;font-size:14px;background:#f9fafb}
+.gsearch input:focus{background:#fff;outline:2px solid var(--pri-soft)}
+.gresults{position:absolute;top:40px;right:0;width:min(380px,92vw);max-height:60vh;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15);z-index:900}
+.gresults button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #f3f4f6;background:#fff;padding:9px 12px;cursor:pointer}
+.gresults button:hover{background:#f3f4f6}
+.gresults .small{display:block;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:520px){.gsearch{flex:1 1 auto}.gsearch input{font-size:16px;padding:6px 10px}.topbar .icon-btn[data-action=share]{padding:6px 8px}}
+@media (max-width:520px){.gresults{position:fixed;top:54px;left:8px;right:8px;width:auto}}
