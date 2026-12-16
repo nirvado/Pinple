@@ -156,6 +156,36 @@
     if (ui.minTabelogOn && sc !== null && sc < ui.minTabelog) return false;
     return true;
   }
+  // ---------- 후보 목록: 카테고리 골라 보기·접기 ----------
+  const SPOT_CATS = [
+    ['museum', '🏛️ 박물관·미술관', /museum|art_gallery|gallery|박물관|미술관|기념관|과학관|아쿠아리움|aquarium/i],
+    ['shop', '🛍️ 쇼핑', /shopping|store|mall|market|department|outlet|쇼핑|백화점|시장|마켓|아울렛|상점가|돈키호테/i],
+    ['nature', '🌳 자연·공원', /park|garden|natural|beach|mountain|hiking|lake|공원|정원|해변|산|호수|숲|폭포/i],
+    ['fun', '🎢 놀이·체험', /amusement|theme_park|zoo|aquarium|bowling|spa|onsen|activity|experience|유니버설|디즈니|테마파크|동물원|온천|체험|놀이/i],
+    ['history', '⛩️ 역사·사찰', /temple|shrine|church|place_of_worship|castle|historic|monument|절|사찰|신사|성당|교회|성$|궁|유적|tower/i],
+    ['sight', '📸 관광명소', /tourist_attraction|attraction|viewpoint|landmark|observation|전망|타워|거리|야경|명소/i]
+  ];
+  function spotCat(p) {
+    const hay = (p.types || []).join(' ') + ' ' + (p.name || '');
+    for (const [k, , re] of SPOT_CATS) if (re.test(hay)) return k;
+    return 'etc';
+  }
+  const SPOT_LABEL = k => (SPOT_CATS.find(c => c[0] === k) || [k, '📌 기타'])[1];
+  ui.collapsed = new Set(JSON.parse(localStorage.getItem('tp_collapsed') || '[]'));
+  const saveCollapsed = () => localStorage.setItem('tp_collapsed', JSON.stringify([...ui.collapsed]));
+  // groups: [{key, title(html), count, body(html)}]
+  function catBlocks(tab, groups, filterKey) {
+    let sel = ui[filterKey] || 'all';
+    if (!groups.some(g => g.key === sel)) sel = 'all';
+    const shown = groups.filter(g => sel === 'all' || g.key === sel);
+    const allCollapsed = shown.length && shown.every(g => ui.collapsed.has(tab + ':' + g.key));
+    return `<div class="chips catbar"><button class="chip ${sel === 'all' ? 'on' : ''}" data-action="catSel" data-f="${filterKey}" data-v="all">전체</button>
+      ${groups.map(g => `<button class="chip ${sel === g.key ? 'on' : ''}" data-action="catSel" data-f="${filterKey}" data-v="${esc(g.key)}">${g.chip} ${g.count}</button>`).join('')}
+      ${groups.length > 1 ? `<button class="chip ghost" data-action="catAll" data-tab="${tab}" data-keys="${esc(shown.map(g => g.key).join('|'))}" data-c="${allCollapsed ? '' : '1'}">${allCollapsed ? '모두 펼치기 ▾' : '모두 접기 ▸'}</button>` : ''}</div>
+      ${shown.map(g => { const c = ui.collapsed.has(tab + ':' + g.key); return `<div class="group-title clickable" data-action="catToggle" data-k="${esc(tab + ':' + g.key)}"><span class="caret">${c ? '▸' : '▾'}</span>${g.title} <span class="badge">${g.count}</span></div>
+        ${c ? '' : `<div class="list">${g.body}</div>`}`; }).join('')}`;
+  }
+
   function tabFood() {
     const hs = Object.values(S().hotels);
     if (!ui.foodBase && hs[0]) ui.foodBase = hs[0].id;
@@ -185,8 +215,9 @@
     </div>
     <div class="card"><b>직접 검색해서 추가</b>${searchBox('food', '식당 이름 검색')}</div>
     <h3>후보 ${cands.length}곳</h3>
-    ${groups.length ? groups.map(g => `<div class="group-title">${g.icon} ${esc(g.label)} <span class="badge">${g.items.length}</span> ${g.parent ? `<span class="small muted">${esc(g.parent)}</span>` : ''}</div>
-      <div class="list">${g.items.sort((a, b) => Planner.score(b, S()) - Planner.score(a, S())).map(p => foodItem(p)).join('')}</div>`).join('') : '<div class="empty">아직 후보가 없어요.</div>'}`;
+    ${groups.length ? catBlocks('food', groups.map(g => ({ key: g.key, chip: `${g.icon} ${esc(g.label)}`, count: g.items.length,
+      title: `${g.icon} ${esc(g.label)} ${g.parent ? `<span class="small muted">${esc(g.parent)}</span>` : ''}`,
+      body: g.items.sort((a, b) => Planner.score(b, S()) - Planner.score(a, S())).map(p => foodItem(p)).join('') })), 'foodCat') : '<div class="empty">아직 후보가 없어요.</div>'}`;
   }
   function foodItem(p) {
     const by = mem(p.addedBy);
@@ -210,14 +241,19 @@
     <div class="card">${searchBox('wish', '관광지·쇼핑·체험 장소 검색')}</div>
     <div class="chips"><button class="chip ${ui.wishFilter === 'all' ? 'on' : ''}" data-action="wishFilter" data-v="all">전체 ${placesOf('spot').length}</button>
       ${members().map(m => `<button class="chip ${ui.wishFilter === m.id ? 'on' : ''}" data-action="wishFilter" data-v="${m.id}">${esc(m.name)} ${placesOf('spot').filter(p => p.addedBy === m.id).length}</button>`).join('')}</div>
-    <div class="list">${ps.length ? ps.map(p => {
+    ${ps.length ? (() => {
+      const by = {}; ps.forEach(p => { const k = spotCat(p); (by[k] = by[k] || []).push(p); });
+      const order = [...SPOT_CATS.map(c => c[0]), 'etc'].filter(k => by[k]);
+      return catBlocks('wish', order.map(k => ({ key: k, chip: SPOT_LABEL(k), count: by[k].length, title: SPOT_LABEL(k), body: by[k].map(wishItem).join('') })), 'wishCat');
+    })() : '<div class="empty">아직 장소가 없어요. 위에서 검색해서 추가하세요.</div>'}`;
+  }
+  function wishItem(p) {
       const by = mem(p.addedBy);
       return `<div class="item"><div class="body"><div class="name">${p.mustGo ? '⭐ ' : ''}${esc(p.name)} ${bookingBadge(p)}</div>
         <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) : ''} · 머무는 시간 ${p.durationMin || 90}분 ${p.memo ? '· ' + esc(p.memo) : ''}</div>
         <div class="tools"><button class="btn sm ${p.mustGo ? 'on' : ''}" data-action="must" data-id="${p.id}">⭐ 꼭 가기</button>
         <button class="btn sm" data-action="editPlace" data-id="${p.id}">메모·시간</button>${placeLinks(p)}
         <button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>${voteBox(p)}</div>`;
-    }).join('') : '<div class="empty">아직 장소가 없어요. 위에서 검색해서 추가하세요.</div>'}</div>`;
   }
 
   // ---------- 탭 5: 추천 루트 ----------
@@ -508,6 +544,9 @@
   const A = {
     tab(d) { if (document.body.classList.contains('panel-hidden')) setPanel(false); ui.tab = d.tab; localStorage.setItem('tp_tab', ui.tab); $('#panel').scrollTop = 0; render(); setTimeout(() => MapView.invalidate(), 50); },
     closeModal,
+    catSel(d) { ui[d.f] = d.v; render(); },
+    catToggle(d) { ui.collapsed.has(d.k) ? ui.collapsed.delete(d.k) : ui.collapsed.add(d.k); saveCollapsed(); render(); },
+    catAll(d) { d.keys.split('|').filter(Boolean).forEach(k => d.c ? ui.collapsed.add(d.tab + ':' + k) : ui.collapsed.delete(d.tab + ':' + k)); saveCollapsed(); render(); },
     togglePanel() { setPanel(!document.body.classList.contains('panel-hidden')); },
     async gSearch() {
       const q = $('#gq').value.trim(), box = $('#gresults');

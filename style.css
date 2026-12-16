@@ -138,3 +138,8 @@ body.panel-hidden .panel-toggle::before{content:'◀'}
   body.panel-hidden .panel-toggle{top:auto;bottom:56px;right:10px}
   body.panel-hidden .panel-toggle::before{content:'▲ 패널 펼치기'}
 }
+
+.group-title.clickable{cursor:pointer;user-select:none;padding:6px 4px;border-radius:8px}
+.group-title.clickable:hover{background:#eef2f7}
+.group-title .caret{display:inline-block;width:14px;color:var(--sub)}
+.chip.ghost{border-style:dashed;color:var(--sub)}
