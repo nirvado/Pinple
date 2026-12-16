@@ -8,7 +8,7 @@
     foodBase: null, foodRadius: 900, foodResults: [], foodFilter: 'all',
     wishFilter: 'all', planId: null, dayIdx: 0, memberFilter: 'all',
     pace: 0, startTime: '09:30', lastFit: '', pendingRender: false,
-    bookings: [], minGoogle: 4.0, minGoogleOn: true, minTabelog: 3.4, minTabelogOn: true, socFilter: 'all', socOpen: null, socShowOld: false
+    bookings: [], minGoogle: 3.8, minReviews: 300, minGoogleOn: true, minTabelog: 3.4, minTabelogOn: true, socFilter: 'all', socOpen: null, socShowOld: false
   };
   const DAY_COLORS = ['#2563eb', '#db2777', '#16a34a', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#dc2626'];
   const EXP_CATS = { 숙소: '🏨', 식비: '🍽️', 교통: '🚌', 입장료: '🎟️', 쇼핑: '🛍️', 기타: '📦' };
@@ -155,7 +155,7 @@
       <input type="number" step="0.01" min="1" max="5" placeholder="?" value="${sc === null ? '' : sc}" data-tabelog="${esc(tbKey(r))}" title="타베로그 점수를 적으면 ${ui.minTabelog} 미만은 숨겨져요"></span>`;
   }
   function passFood(r) {
-    if (ui.minGoogleOn && MapView.kind === 'google' && !(Number(r.rating) >= ui.minGoogle)) return false;
+    if (ui.minGoogleOn && MapView.kind === 'google' && !(Number(r.rating) >= ui.minGoogle && Number(r.ratingCount) >= ui.minReviews)) return false;
     const sc = tbScore(r);
     if (ui.minTabelogOn && sc !== null && sc < ui.minTabelog) return false;
     return true;
@@ -208,7 +208,7 @@
       ${hs.length ? `<div class="chips">${hs.map(h => `<button class="chip ${h.id === ui.foodBase ? 'on' : ''}" data-action="foodBase" data-id="${h.id}">🏨 ${esc(h.name)}</button>`).join('')}</div>
       <div class="row"><select class="grow" id="foodRadius">${[[500, '걸어서 5분 (500m)'], [900, '걸어서 10분 (900m)'], [1500, '1.5km'], [3000, '3km']].map(([v, t]) => `<option value="${v}" ${v == ui.foodRadius ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <button class="btn pri" data-action="findFood" ${base ? '' : 'disabled'}>${ui.busy.food ? '찾는 중…' : '근처 맛집 찾기'}</button></div>` : '<p class="hint">먼저 <a href="#" data-action="tab" data-tab="hotel">숙소</a>를 정하면 근처 식당을 추천해 드려요.</p>'}
-      <div class="chips mt">${MapView.kind === 'google' ? `<button class="chip ${ui.minGoogleOn ? 'on' : ''}" data-action="toggleMin" data-k="minGoogleOn">구글 ⭐${ui.minGoogle.toFixed(1)} 이상</button>` : ''}
+      <div class="chips mt">${MapView.kind === 'google' ? `<button class="chip ${ui.minGoogleOn ? 'on' : ''}" data-action="toggleMin" data-k="minGoogleOn">구글 ⭐${ui.minGoogle.toFixed(1)} 이상 · 리뷰 ${ui.minReviews}개 이상</button>` : ''}
         ${jp ? `<button class="chip ${ui.minTabelogOn ? 'on' : ''}" data-action="toggleMin" data-k="minTabelogOn">타베로그 ${ui.minTabelog.toFixed(2)} 이상</button>` : ''}</div>
       ${jp ? `<p class="hint small">타베로그는 공개 API가 없어 점수를 자동으로 못 가져와요. 식당 옆 "타베로그"를 눌러 점수를 보고 칸에 적으면, ${ui.minTabelog} 미만은 바로 숨겨지고 가족 모두에게 공유돼요.</p>` : ''}
       ${ui.foodResults.length ? `${hidden ? `<p class="small muted">기준 미달 ${hidden}곳은 숨겼어요. 더 보려면 범위를 넓혀 보세요.</p>` : ''}<div class="chips mt"><button class="chip ${ui.foodFilter === 'all' ? 'on' : ''}" data-action="foodFilter" data-v="all">전체 ${passed.length}</button>
