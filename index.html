@@ -9,7 +9,7 @@
 <meta property="og:description" content="가고 싶은 곳을 적고 투표해서 함께 일정을 짜요">
 <meta name="theme-color" content="#2563eb">
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="style.css?v=1797382181">
+<link rel="stylesheet" href="style.css?v=1797382539">
 </head>
 <body>
 <header class="topbar">
@@ -17,7 +17,7 @@
   <span class="sync" id="syncBadge" title="저장 상태"></span>
   <div class="spacer"></div>
   <form class="gsearch" id="gsearch" autocomplete="off" onsubmit="return false">
-    <input type="search" id="gq" placeholder="🔍 지도에서 장소 검색" aria-label="지도 검색" data-enter="gSearch">
+    <input type="search" id="gq" placeholder="🔍 장소 검색" aria-label="지도 검색" data-enter="gSearch">
     <div class="gresults" id="gresults" hidden></div>
   </form>
   <button class="icon-btn" data-action="share" title="초대·공유">👨‍👩‍👧 초대</button>
@@ -26,6 +26,7 @@
 </header>
 <main class="layout">
   <section id="map" class="map"></section>
+  <button class="panel-toggle" id="panelToggle" data-action="togglePanel" title="패널 숨기기/보이기" aria-label="패널 숨기기/보이기"></button>
   <section class="panel">
     <nav class="tabs" id="tabs">
       <button data-action="tab" data-tab="trip"><b>1</b>여행</button>
@@ -45,14 +46,14 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 <script src="lib/leaflet.js"></script>
-<script src="config.js?v=1797382181"></script>
-<script src="js/util.js?v=1797382181"></script>
-<script src="js/food.js?v=1797382181"></script>
-<script src="js/store.js?v=1797382181"></script>
-<script src="js/map.js?v=1797382181"></script>
-<script src="js/planner.js?v=1797382181"></script>
-<script src="js/mail.js?v=1797382181"></script>
-<script src="js/social.js?v=1797382181"></script>
-<script src="js/app.js?v=1797382181"></script>
+<script src="config.js?v=1797382539"></script>
+<script src="js/util.js?v=1797382539"></script>
+<script src="js/food.js?v=1797382539"></script>
+<script src="js/store.js?v=1797382539"></script>
+<script src="js/map.js?v=1797382539"></script>
+<script src="js/planner.js?v=1797382539"></script>
+<script src="js/mail.js?v=1797382539"></script>
+<script src="js/social.js?v=1797382539"></script>
+<script src="js/app.js?v=1797382539"></script>
 </body>
 </html>

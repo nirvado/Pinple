@@ -121,3 +121,20 @@ textarea{min-height:60px}
 .gresults .small{display:block;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:520px){.gsearch{flex:1 1 auto}.gsearch input{font-size:16px;padding:6px 10px}.topbar .icon-btn[data-action=share]{padding:6px 8px}}
 @media (max-width:520px){.gresults{position:fixed;top:54px;left:8px;right:8px;width:auto}}
+
+/* 측면 패널 숨기기 */
+.layout{position:relative}
+.panel-toggle{position:absolute;z-index:1200;top:50%;right:440px;transform:translateY(-50%);width:26px;height:56px;border:1px solid var(--line);border-right:0;border-radius:10px 0 0 10px;background:#fff;box-shadow:-2px 0 6px rgba(0,0,0,.08);font-size:14px;color:var(--sub);cursor:pointer;padding:0}
+.panel-toggle::before{content:'▶'}
+body.panel-hidden .panel{display:none}
+body.panel-hidden .panel-toggle{right:0}
+body.panel-hidden .panel-toggle::before{content:'◀'}
+@media (max-width:800px){
+  .panel-toggle{top:calc(38vh - 34px);right:10px;transform:none;width:auto;height:30px;padding:0 12px;border:1px solid var(--line);border-radius:999px;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+  .panel-toggle::before{content:'▼ 패널 접기'}
+  body.panel-hidden .panel{display:flex;flex:0 0 auto}
+  body.panel-hidden .panel-body{display:none}
+  body.panel-hidden .map{flex:1 1 auto;min-height:0}
+  body.panel-hidden .panel-toggle{top:auto;bottom:56px;right:10px}
+  body.panel-hidden .panel-toggle::before{content:'▲ 패널 펼치기'}
+}

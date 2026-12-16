@@ -484,6 +484,13 @@
   }
   MapView.onPlaceClick(r => { ui.mapPick = r; MapView.popup(r, mapPickHtml(r)); });
 
+  function setPanel(hidden) {
+    document.body.classList.toggle('panel-hidden', hidden);
+    localStorage.setItem('tp_panel_hidden', hidden ? '1' : '');
+    setTimeout(() => { MapView.invalidate(); window.dispatchEvent(new Event('resize')); }, 60);
+  }
+  if (localStorage.getItem('tp_panel_hidden')) document.body.classList.add('panel-hidden');
+
   // ---------- 장소 추가 ----------
   function newPlace(r, kind) {
     const exists = Object.values(S().places).find(p => p.placeId && p.placeId === r.placeId && p.kind === kind);
@@ -499,8 +506,9 @@
 
   // ---------- 동작 ----------
   const A = {
-    tab(d) { ui.tab = d.tab; localStorage.setItem('tp_tab', ui.tab); $('#panel').scrollTop = 0; render(); setTimeout(() => MapView.invalidate(), 50); },
+    tab(d) { if (document.body.classList.contains('panel-hidden')) setPanel(false); ui.tab = d.tab; localStorage.setItem('tp_tab', ui.tab); $('#panel').scrollTop = 0; render(); setTimeout(() => MapView.invalidate(), 50); },
     closeModal,
+    togglePanel() { setPanel(!document.body.classList.contains('panel-hidden')); },
     async gSearch() {
       const q = $('#gq').value.trim(), box = $('#gresults');
       if (!q) { box.hidden = true; return; }
