@@ -193,6 +193,7 @@
   function tabFood() {
     const hs = Object.values(S().hotels);
     if (!ui.foodBase && hs[0]) ui.foodBase = hs[0].id;
+    backfillPrices();
     const base = S().hotels[ui.foodBase];
     const cands = placesOf('food');
     const groups = FOOD.group(cands);
@@ -214,7 +215,7 @@
       ${ui.foodResults.length ? `${hidden ? `<p class="small muted">기준 미달 ${hidden}곳은 숨겼어요. 더 보려면 범위를 넓혀 보세요.</p>` : ''}<div class="chips mt"><button class="chip ${ui.foodFilter === 'all' ? 'on' : ''}" data-action="foodFilter" data-v="all">전체 ${passed.length}</button>
         ${mainsInRes.map(m => `<button class="chip ${ui.foodFilter === m ? 'on' : ''}" data-action="foodFilter" data-v="${m}">${FOOD.MAINS[m].icon} ${FOOD.MAINS[m].label}</button>`).join('')}</div>
         <div class="results list">${res.map(r => `<div class="item ${ui.focus?.key === 'r:' + r.placeId ? 'sel' : ''}"><div class="body"><div class="name pick" data-action="foodShow" data-src="res" data-i="${ui.foodResults.indexOf(r)}">📍 ${esc(r.name)}</div>
-          <div class="meta"><span class="badge">${FOOD.MAINS[r.foodMain].icon} ${FOOD.MAINS[r.foodMain].label}${r.foodSub ? ' · ' + esc(r.foodSub) : ''}</span> ${r.dist ? Math.round(r.dist * 1000) + 'm' : ''} ${r.rating ? '<b>⭐' + r.rating + '</b>' + (r.ratingCount ? ` <span class="muted">(${r.ratingCount})</span>` : '') : '<span class="muted">평점 없음</span>'} ${tbBox(r)}</div></div>
+          <div class="meta"><span class="badge">${FOOD.MAINS[r.foodMain].icon} ${FOOD.MAINS[r.foodMain].label}${r.foodSub ? ' · ' + esc(r.foodSub) : ''}</span> ${r.dist ? Math.round(r.dist * 1000) + 'm' : ''} ${r.rating ? '<b>⭐' + r.rating + '</b>' + (r.ratingCount ? ` <span class="muted">(${r.ratingCount})</span>` : '') : '<span class="muted">평점 없음</span>'}${priceTag(r)} ${tbBox(r)}</div></div>
           ${existing.has(r.placeId) ? '<span class="badge ok">담음</span>' : `<button class="btn sm pri" data-action="addFood" data-i="${ui.foodResults.indexOf(r)}">+ 후보</button>`}</div>`).join('')}</div>` : ''}
     </div>
     <div class="card"><b>직접 검색해서 추가</b>${searchBox('food', '식당 이름 검색')}</div>
@@ -226,7 +227,7 @@
   function foodItem(p) {
     const by = mem(p.addedBy);
     return `<div class="item ${ui.focus?.key === 'p:' + p.id ? 'sel' : ''}"><div class="body"><div class="name pick" data-action="foodShow" data-src="cand" data-id="${p.id}">📍 ${esc(p.name)} ${bookingBadge(p)}</div>
-      <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.rating ? '⭐' + p.rating : ''} ${tbBox(p)} ${p.memo ? '· ' + esc(p.memo) : ''}</div>
+      <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.rating ? '⭐' + p.rating + (p.ratingCount ? ` <span class="muted">(${p.ratingCount})</span>` : '') : ''}${priceTag(p)} ${tbBox(p)} ${p.memo ? '· ' + esc(p.memo) : ''}</div>
       <div class="tools"><select class="btn sm" data-catfor="${p.id}">${Object.entries(FOOD.MAINS).map(([k, m]) => `<option value="${k}" ${k === p.foodMain ? 'selected' : ''}>${m.icon} ${m.label}</option>`).join('')}</select>
       <select class="btn sm" data-subfor="${p.id}"><option value="">세부 종류 없음</option>${FOOD.subsOf(p.foodMain).map(s => `<option ${s === p.foodSub ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
       ${placeLinks(p)}<button class="btn sm" data-action="editPlace" data-id="${p.id}">메모</button><button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>
@@ -365,7 +366,7 @@
       return `${r.travelKm > 0.05 ? `<div class="move">${U.travelLabel(r.travelKm)} <a class="small" target="_blank" rel="noopener" href="${U.legLink(r.from, p, r.travelKm)}">경로 보기</a></div>` : ''}
         <div class="item" style="margin:6px 0"><span class="time">${U.hm(r.arrive)}</span><div class="body">
           <div class="name">${r.it.meal ? `<span class="badge warn">${esc(r.it.meal)}</span> ` : ''}${r.fixed !== null && r.fixed !== undefined ? `<span class="badge ok">🎫 예약 ${U.hm(r.fixed)}</span> ` : ''}${p ? esc(p.name) : esc(r.it.free || '자유')}${r.late ? ' <span class="badge" style="background:#fee2e2;color:#991b1b">예약 시간보다 늦어요</span>' : ''}</div>
-          <div class="meta">${fm ? fm.icon + ' ' + fm.label + (p.foodSub ? '·' + esc(p.foodSub) : '') + ' · ' : ''}~${U.hm(r.leave)} (${r.leave - r.arrive}분) · ${who} ${r.it.note ? '· ' + esc(r.it.note) : ''}</div>
+          <div class="meta">${fm ? fm.icon + ' ' + fm.label + (p.foodSub ? '·' + esc(p.foodSub) : '') + (p.price ? ' · 💴 ' + esc(p.price) : '') + ' · ' : ''}~${U.hm(r.leave)} (${r.leave - r.arrive}분) · ${who} ${r.it.note ? '· ' + esc(r.it.note) : ''}</div>
           <div class="tools">
             <button class="btn sm" data-action="mv" data-i="${r.i}" data-d="-1" ${r.i === 0 ? 'disabled' : ''}>↑</button>
             <button class="btn sm" data-action="mv" data-i="${r.i}" data-d="1" ${r.i === day.items.length - 1 ? 'disabled' : ''}>↓</button>
@@ -544,7 +545,7 @@
     const food = (r.types || []).some(t => FOOD_RE.test(t));
     const c = food ? FOOD.classify(r.name, r.types || []) : null;
     const ex = Object.values(S().places).find(p => p.placeId && p.placeId === r.placeId);
-    return `<div class="mappick"><b style="font-size:15px">${esc(r.name)}</b>${r.rating ? ` <span class="small">⭐ ${r.rating}</span>` : ''}
+    return `<div class="mappick"><b style="font-size:15px">${esc(r.name)}</b>${r.rating ? ` <span class="small">⭐ ${r.rating}${r.ratingCount ? ' (' + r.ratingCount + ')' : ''}</span>` : ''}${priceTag(r)}
       <div class="small muted" style="margin:2px 0 8px">${esc((r.address || '').slice(0, 70))}${c ? ` · ${FOOD.MAINS[c.main].icon || ''} ${FOOD.MAINS[c.main].label}${c.sub ? ' · ' + esc(c.sub) : ''}` : ''}</div>
       ${ex ? `<div class="small" style="margin-bottom:6px">✅ 이미 <b>${ex.kind === 'food' ? '맛집 후보' : '가고 싶은 곳'}</b>에 있어요</div>` : ''}
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -562,12 +563,24 @@
   }
   if (localStorage.getItem('tp_panel_hidden')) document.body.classList.add('panel-hidden');
 
+  const priceTag = x => x && x.price ? ` <span class="price" title="구글 가격대 (1인 기준)">💴 ${esc(x.price)}</span>` : '';
+  const priceTried = new Set();
+  function backfillPrices() {
+    if (MapView.kind !== 'google') return;
+    placesOf('food').filter(p => p.placeId && p.price === undefined && !priceTried.has(p.id)).slice(0, 15).forEach(p => {
+      priceTried.add(p.id);
+      MapView.price(p.placeId).then(v => Store.set(`places/${p.id}/price`, v || '')).catch(e => console.warn(e));
+    });
+  }
+
   // ---------- 장소 추가 ----------
   function newPlace(r, kind) {
     const exists = Object.values(S().places).find(p => p.placeId && p.placeId === r.placeId && p.kind === kind);
     if (exists) { toast('이미 들어 있어요'); return null; }
     const p = { id: U.id(8), kind, name: r.name, address: r.address || '', lat: r.lat, lng: r.lng, placeId: r.placeId || '', types: (r.types || []).slice(0, 6), addedBy: meId() || '', createdAt: Date.now() };
     if (r.rating) p.rating = r.rating;
+    if (r.ratingCount) p.ratingCount = r.ratingCount;
+    if (r.price !== undefined && kind === 'food') p.price = r.price || '';
     if (kind === 'food') { const c = FOOD.classify(r.name, r.types || []); p.foodMain = c.main; p.foodSub = c.sub; }
     if (kind === 'spot') p.durationMin = 90;
     if (meId()) p.votes = { [meId()]: 1 };
@@ -604,7 +617,7 @@
       const fm = src.kind === 'spot' ? null : FOOD.MAINS[src.foodMain];
       const have = d.src === 'res' && Object.values(S().places).some(p => p.placeId && p.placeId === src.placeId);
       const html = `<div class="mappick"><b style="font-size:15px">${esc(src.name)}</b>
-        <div class="small muted" style="margin:2px 0 8px">${fm ? fm.icon + ' ' + fm.label + (src.foodSub ? ' · ' + esc(src.foodSub) : '') + ' · ' : ''}${src.rating ? '⭐ ' + src.rating + (src.ratingCount ? ' (' + src.ratingCount + ')' : '') : ''}${src.dist ? ' · ' + Math.round(src.dist * 1000) + 'm' : ''}${d.src === 'cand' ? ' · 점수 ' + Planner.score(src, S()) : ''}</div>
+        <div class="small muted" style="margin:2px 0 8px">${fm ? fm.icon + ' ' + fm.label + (src.foodSub ? ' · ' + esc(src.foodSub) : '') + ' · ' : ''}${src.rating ? '⭐ ' + src.rating + (src.ratingCount ? ' (' + src.ratingCount + ')' : '') : ''}${src.price ? ' · 💴 ' + esc(src.price) : ''}${src.dist ? ' · ' + Math.round(src.dist * 1000) + 'm' : ''}${d.src === 'cand' ? ' · 점수 ' + Planner.score(src, S()) : ''}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">${d.src === 'res' ? (have ? '<span class="badge ok">후보에 담음</span>' : `<button class="btn sm pri" data-action="addFood" data-i="${d.i}">+ 후보</button>`) : ''}
         <a class="btn sm" href="${U.gmapsLink(src)}" target="_blank" rel="noopener">구글맵</a></div></div>`;
       setTimeout(() => MapView.popup(src, html), 150);

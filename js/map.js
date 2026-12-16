@@ -102,10 +102,11 @@ const MapView = (() => {
     const map = new Map(el, { center, zoom: 12, mapTypeControl: false, streetViewControl: false, fullscreenControl: false, clickableIcons: true });
     let objs = [];
     const info = new google.maps.InfoWindow();
-    const FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'types', 'primaryType', 'rating', 'userRatingCount'];
+    const FIELDS = ['id', 'displayName', 'formattedAddress', 'location', 'types', 'primaryType', 'rating', 'userRatingCount', 'priceLevel', 'priceRange'];
+    const priceOf = p => U.priceText(p.priceLevel, p.priceRange);
     const conv = p => ({
       name: p.displayName, address: p.formattedAddress || '', lat: p.location.lat(), lng: p.location.lng(),
-      placeId: p.id, types: [p.primaryType, ...(p.types || [])].filter(Boolean), rating: p.rating, ratingCount: p.userRatingCount
+      placeId: p.id, types: [p.primaryType, ...(p.types || [])].filter(Boolean), rating: p.rating, ratingCount: p.userRatingCount, price: priceOf(p)
     });
     map.addListener('click', async e => {
       if (!e.placeId || !clickCb) return;
@@ -118,6 +119,11 @@ const MapView = (() => {
     });
     return {
       kind: 'google',
+      async price(placeId) {
+        const p = new Place({ id: placeId });
+        await p.fetchFields({ fields: ['priceLevel', 'priceRange'] });
+        return priceOf(p);
+      },
       popup(pos, html) { info.setContent(html); info.setPosition(pos); info.open({ map }); },
       closePopup() { info.close(); },
       setCenter(c, z = 13) { map.setCenter(c); map.setZoom(z); },
@@ -199,6 +205,7 @@ const MapView = (() => {
     center: () => impl?.center() || DEFAULT,
     invalidate: () => impl?.invalidate(),
     onPlaceClick(cb) { clickCb = cb; },
+    price: id => impl?.price ? impl.price(id) : Promise.resolve(''),
     popup: (pos, html) => impl?.popup(pos, html),
     closePopup: () => impl?.closePopup(),
     async search(q, near) {
