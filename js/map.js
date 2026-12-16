@@ -70,11 +70,8 @@ const MapView = (() => {
             ? L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<img class="phpin" src="${m.img}" alt="">` })
             : L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 28], popupAnchor: [0, -26], html: `<div class="pin" style="background:${m.color || '#2563eb'}"><span>${U.esc(m.label || '')}</span></div>` });
           const mk = L.marker([m.lat, m.lng], { icon, zIndexOffset: m.z || 0 }).addTo(layer);
-<<<<<<< HEAD
           if (m.onClick) mk.on('click', m.onClick);
-=======
-          if (m.html) mk.bindPopup(() => typeof m.html === 'function' ? m.html() : m.html);
->>>>>>> origin/main
+          else if (m.html) mk.bindPopup(() => typeof m.html === 'function' ? m.html() : m.html);
           else if (m.title) mk.bindPopup(`<b>${U.esc(m.title)}</b>${m.sub ? '<br>' + U.esc(m.sub) : ''}<br><a href="${U.gmapsLink(m.place || m)}" target="_blank" rel="noopener">구글 지도에서 보기</a>`);
         });
       },
@@ -151,14 +148,9 @@ const MapView = (() => {
             icon: m.img ? { url: m.img, scaledSize: new google.maps.Size(44, 44), anchor: new google.maps.Point(22, 22) }
               : { path: google.maps.SymbolPath.CIRCLE, scale: 13, fillColor: m.color || '#2563eb', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }
           });
-<<<<<<< HEAD
           if (m.onClick) mk.addListener('click', m.onClick);
           else if (m.title) mk.addListener('click', () => {
-            info.setContent(`<b>${U.esc(m.title)}</b>${m.sub ? '<br>' + U.esc(m.sub) : ''}<br><a href="${U.gmapsLink(m.place || m)}" target="_blank" rel="noopener">구글 지도에서 보기</a>`);
-=======
-          if (m.title) mk.addListener('click', () => {
             info.setContent(m.html ? (typeof m.html === 'function' ? m.html() : m.html) : `<b>${U.esc(m.title)}</b>${m.sub ? '<br>' + U.esc(m.sub) : ''}<br><a href="${U.gmapsLink(m.place || m)}" target="_blank" rel="noopener">구글 지도에서 보기</a>`);
->>>>>>> origin/main
             info.open({ map, anchor: mk });
           });
           objs.push(mk);
