@@ -143,3 +143,14 @@ body.panel-hidden .panel-toggle::before{content:'◀'}
 .group-title.clickable:hover{background:#eef2f7}
 .group-title .caret{display:inline-block;width:14px;color:var(--sub)}
 .chip.ghost{border-style:dashed;color:var(--sub)}
+.rdays{display:flex;flex-direction:column;gap:4px;margin:6px 0}
+.rday{border-left:4px solid var(--pri);background:#f8fafc;border-radius:8px;padding:6px 8px;font-size:13px}
+.rday.open{background:#fff;box-shadow:0 0 0 1px #e2e8f0}
+.rday-head{display:flex;gap:8px;align-items:baseline;cursor:pointer}
+.rday-head .caret{font-size:12px;color:var(--sub)}
+.ritem{display:flex;gap:6px;align-items:center;padding:4px 0;border-top:1px dashed #e2e8f0;flex-wrap:wrap}
+.ritem .time{font-variant-numeric:tabular-nums;font-weight:700;color:var(--pri);font-size:12px;min-width:40px}
+.ritem .rtools{display:flex;gap:4px;flex-wrap:wrap}
+.ritem .rtools select{max-width:110px}
+.rday .tools{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ritem .grow,.rday-head .grow{flex:1;min-width:0}

@@ -2,7 +2,7 @@
 (() => {
   const $ = s => document.querySelector(s);
   const esc = U.esc;
-  const ui = {
+  const ui = { rOpen: {},
     tab: localStorage.getItem('tp_tab') || 'trip',
     q: {}, results: {}, busy: {},
     foodBase: null, foodRadius: 900, foodResults: [], foodFilter: 'all',
@@ -281,13 +281,38 @@
       return `<div class="card plan-card ${fin ? 'final' : ''}"><div class="row"><b class="grow">${esc(p.name)} ${fin ? '<span class="badge ok">✅ 확정</span>' : ''} ${p.edited ? '<span class="badge warn">수정됨</span>' : ''}</b></div>
         <div class="small muted">${esc(p.desc || '')}</div>
         <div class="stats"><span>📍 ${st.spots}곳</span><span>🚶 총 ${st.km.toFixed(1)}km</span><span>👍 점수 ${st.sc}</span></div>
-        <div class="small">${p.days.map((d, i) => `<div><b style="color:${DAY_COLORS[i % 8]}">${U.dayLabel(d.date, i)}</b> ${d.items.map(it => it.placeId ? esc(s.places[it.placeId]?.name || '?') : esc(it.free)).join(' → ')}</div>`).join('')}</div>
+        <div class="rdays">${p.days.map((d, i) => routeDay(s, p, d, i)).join('')}</div>
+        <div class="small muted">일차를 누르면 그 날만 펼쳐서 순서 바꾸기·빼기·다른 날로 옮기기·추가를 할 수 있어요.</div>
         <div class="row mt"><button class="btn sm ${(p.votes || {})[meId()] ? 'on' : ''}" data-action="votePlan" data-id="${p.id}">👍 이 안이 좋아요 ${vs.length || ''}</button> ${avatars(vs)}</div>
         <div class="tools"><button class="btn sm" data-action="viewPlan" data-id="${p.id}">지도·상세 보기</button>
         <button class="btn sm" data-action="copyPlan" data-id="${p.id}">복사해서 수정</button>
         ${isOwner() ? `<button class="btn sm ${fin ? '' : 'pri'}" data-action="finalize" data-id="${p.id}">${fin ? '확정 취소' : '이 일정으로 확정'}</button>` : ''}
         <button class="btn sm bad" data-action="delPlan" data-id="${p.id}">삭제</button></div></div>`;
     }).join('')}`;
+  }
+
+  function routeDay(s, p, d, i) {
+    const key = p.id + '_' + i, open = !!ui.rOpen[key], col = DAY_COLORS[i % 8];
+    const nm = it => it.placeId ? esc(s.places[it.placeId]?.name || '?') : esc(it.free || '자유');
+    const head = `<div class="rday-head" data-action="rDay" data-k="${key}"><b style="color:${col}">${U.dayLabel(d.date, i)}</b>
+      <span class="grow">${open ? `<span class="small muted">${d.items.length}곳</span>` : (d.items.map(nm).join(' → ') || '<span class="muted">비어 있음</span>')}</span>
+      <span class="caret">${open ? '▾' : '✏️'}</span></div>`;
+    if (!open) return `<div class="rday" style="border-left-color:${col}">${head}</div>`;
+    const sch = Planner.schedule(s, p, d, i);
+    const at = {}; sch.rows.forEach(r => at[r.i] = r);
+    const ctx = `data-pid="${p.id}" data-di="${i}"`;
+    return `<div class="rday open" style="border-left-color:${col}">${head}
+      ${d.items.map((it, j) => {
+        const r = at[j], pl = s.places[it.placeId];
+        return `<div class="ritem"><span class="time">${r ? U.hm(r.arrive) : ''}</span>
+          <span class="grow">${it.meal ? `<span class="badge warn">${esc(it.meal)}</span> ` : ''}${pl && pl.kind === 'food' ? (FOOD.MAINS[pl.foodMain]?.icon || '🍴') + ' ' : ''}${nm(it)}</span>
+          <span class="rtools"><button class="btn sm" data-action="mv" ${ctx} data-i="${j}" data-d="-1" ${j === 0 ? 'disabled' : ''}>↑</button><button class="btn sm" data-action="mv" ${ctx} data-i="${j}" data-d="1" ${j === d.items.length - 1 ? 'disabled' : ''}>↓</button>
+          <select class="btn sm" data-moveday="${j}" ${ctx}><option value="">다른 날로</option>${p.days.map((dd, k) => k === i ? '' : `<option value="${k}">${U.dayLabel(dd.date, k)}</option>`).join('')}</select>
+          <button class="btn sm bad" data-action="itemDel" ${ctx} data-i="${j}">✕</button></span></div>`;
+      }).join('') || '<div class="empty small">이 날은 비어 있어요</div>'}
+      ${sch.tooLate ? '<div class="small" style="color:#b91c1c">⚠️ 공항 가는 시간보다 늦어요. 장소를 빼거나 옮겨 주세요.</div>' : ''}
+      <div class="tools"><button class="btn sm" data-action="itemAdd" ${ctx}>+ 장소 추가</button><button class="btn sm" data-action="reoptimize" ${ctx}>🔀 순서 최적화</button>
+      <button class="btn sm" data-action="viewDay" ${ctx}>🗓️ 시간표·지도</button><span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km</span></div></div>`;
   }
 
   // ---------- 탭 6: 일정 ----------
@@ -682,6 +707,8 @@
       const v = (S().plans[d.id].votes || {})[meId()];
       Store.set(`plans/${d.id}/votes/${meId()}`, v ? null : true);
     },
+    rDay(d) { ui.rOpen[d.k] = !ui.rOpen[d.k]; render(); },
+    viewDay(d) { A.tab({ tab: 'plan' }); },
     viewPlan(d) { ui.planId = d.id; ui.dayIdx = 0; A.tab({ tab: 'plan' }); },
     copyPlan(d) {
       const p = JSON.parse(JSON.stringify(S().plans[d.id]));
@@ -1339,6 +1366,7 @@
     if (!el) return;
     if (el.tagName === 'A' && !el.getAttribute('target')) e.preventDefault();
     const fn = A[el.dataset.action];
+    if (el.dataset.pid) { ui.planId = el.dataset.pid; ui.dayIdx = +el.dataset.di || 0; }
     if (fn) { e.preventDefault(); fn({ ...el.dataset }, el, e); }
   });
   document.addEventListener('click', e => { if (!e.target.closest('#gsearch')) { const b = $('#gresults'); if (b) b.hidden = true; } });
@@ -1361,6 +1389,7 @@
     } else if (t.dataset.moveday) {
       const from = +t.dataset.moveday, to = +t.value;
       if (isNaN(to) || t.value === '') return;
+      if (t.dataset.pid) { ui.planId = t.dataset.pid; ui.dayIdx = +t.dataset.di || 0; ui.rOpen[t.dataset.pid + '_' + to] = true; }
       planEdit(p => { const [it] = p.days[ui.dayIdx].items.splice(from, 1); p.days[to].items.push(it); });
       toast(`${to + 1}일차로 옮겼어요`);
     } else if (t.dataset.daystart) {
