@@ -172,7 +172,7 @@ const Planner = (() => {
       const early = fx !== null && t < fx;
       if (early) t = fx;
       const stay = Number(it.stay) || Number(p?.booking?.durationMin) || Number(p?.durationMin) || (isSnack(p) ? 40 : isFood(p) ? 70 : it.free ? 60 : 90);
-      const row = { it, i, p, arrive: t, leave: t + stay, travelKm: p ? d : 0, fixed: fx, late: fx !== null && t > fx + 5 };
+      const row = { it, i, p, from: p ? prev : null, arrive: t, leave: t + stay, travelKm: p ? d : 0, fixed: fx, late: fx !== null && t > fx + 5 };
       t += stay;
       if (p) prev = p;
       return row;
@@ -180,7 +180,7 @@ const Planner = (() => {
     const back = prev && fr.end && (prev.lat !== fr.end.lat || prev.lng !== fr.end.lng) ? U.dist(prev, fr.end) : 0;
     km += back;
     const end = t + U.travelMin(back);
-    return { ...fr, base: fr.start, endPt: fr.end, rows, km, back, end, tooLate: fr.outF ? end > fr.limit : false };
+    return { ...fr, base: fr.start, endPt: fr.end, rows, km, back, backFrom: prev, end, tooLate: fr.outF ? end > fr.limit : false };
   }
 
   const STRATEGIES = {

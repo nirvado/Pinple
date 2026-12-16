@@ -154,3 +154,4 @@ body.panel-hidden .panel-toggle::before{content:'◀'}
 .ritem .rtools select{max-width:110px}
 .rday .tools{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .ritem .grow,.rday-head .grow{flex:1;min-width:0}
+.rleg{font-size:11px;color:var(--sub);margin:2px 0 0 46px}

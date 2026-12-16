@@ -18,16 +18,29 @@ const U = {
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
     return 2 * R * Math.asin(Math.sqrt(h));
   },
-  // 이동 시간(분) 추정: 1.2km 이하 도보, 그 이상은 대중교통/차량
-  travelMin(km) {
-    if (km <= 0.05) return 0;
-    if (km <= 1.2) return Math.round(km / 4.5 * 60) + 2;
-    return Math.round(km / 22 * 60) + 12;
+  // 이동 방법·시간 추정 (가족 기준: 걸어서 20분 이내는 도보, 그 밖은 지하철·전철. 버스·택시는 쓰지 않음)
+  // 도보: 직선거리×1.3, 분당 80m / 지하철: 역까지 걷기+대기+승차(평균 30km/h)+갈아타기+역에서 걷기
+  leg(km) {
+    if (!km || km <= 0.05) return { mode: 'none', min: 0 };
+    const walk = Math.round(km * 1.3 / 0.08);
+    if (walk <= 20) return { mode: 'walk', min: Math.max(2, walk) };
+    const ride = km * 1.25 / (km > 25 ? 55 : 30) * 60;
+    const transfers = km > 15 ? 2 : km > 5 ? 1 : 0;
+    const min = Math.round(7 + 4 + ride + transfers * 6 + 5);
+    return { mode: km > 25 ? 'rail' : 'subway', min: Math.min(min, walk), transfers };
   },
+  travelMin(km) { return U.leg(km).min; },
   travelLabel(km) {
-    if (km <= 0.05) return '';
-    const m = U.travelMin(km);
-    return (km <= 1.2 ? '🚶 도보 ' : '🚌 이동 ') + m + '분 · ' + (km < 1 ? Math.round(km * 1000) + 'm' : km.toFixed(1) + 'km');
+    const l = U.leg(km);
+    if (l.mode === 'none') return '';
+    const dist = km < 1 ? Math.round(km * 1000) + 'm' : km.toFixed(1) + 'km';
+    if (l.mode === 'walk') return `🚶 도보 ${l.min}분 · ${dist}`;
+    return `${l.mode === 'rail' ? '🚆 전철·JR' : '🚇 지하철'} 약 ${l.min}분${l.transfers ? ` (환승 ${l.transfers}회 정도)` : ''} · ${dist}`;
+  },
+  legLink(a, b, km) {
+    if (!a || !b || !a.lat || !b.lat) return '';
+    const mode = U.leg(km).mode === 'walk' ? 'walking' : 'transit';
+    return `https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=${mode}`;
   },
   hm(min) {
     min = Math.max(0, Math.round(min));

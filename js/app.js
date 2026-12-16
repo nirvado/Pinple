@@ -266,7 +266,7 @@
     const plans = Object.values(s.plans).sort((a, b) => (b.id === s.finalPlanId) - (a.id === s.finalPlanId) || Object.keys(b.votes || {}).length - Object.keys(a.votes || {}).length || b.createdAt - a.createdAt);
     const ready = placesOf('spot').length;
     return `<h2>🧭 추천 루트</h2>
-    <p class="hint">투표 점수와 위치를 보고 날짜별 동선을 자동으로 짜요. 가까운 곳끼리 같은 날로 묶고, 숙소에서 출발해 돌아오는 순서로 정렬한 뒤, 동선 근처 맛집을 점심·카페·저녁에 넣어요. 3가지 안을 만들어 가족 투표로 고르세요.</p>
+    <p class="hint">투표 점수와 위치를 보고 날짜별 동선을 자동으로 짜요. 가까운 곳끼리 같은 날로 묶고, 숙소에서 출발해 돌아오는 순서로 정렬한 뒤, 동선 근처 맛집을 점심·카페·저녁에 넣어요. 3가지 안을 만들어 가족 투표로 고르세요. 이동은 걸어서 20분 이내면 도보, 그보다 멀면 지하철 기준이에요 (버스·택시 제외).</p>
     <div class="card">
       <div class="row"><div class="grow"><label class="f">하루 장소 수</label><select id="pace"><option value="0">안마다 다르게 (기본)</option>${[2, 3, 4, 5, 6].map(n => `<option value="${n}" ${ui.pace == n ? 'selected' : ''}>${n}곳</option>`).join('')}</select></div>
       <div class="grow"><label class="f">매일 출발 시각</label><input type="time" id="startTime" value="${esc(ui.startTime)}"></div></div>
@@ -291,6 +291,11 @@
     }).join('')}`;
   }
 
+  function legSum(sch) {
+    const ls = [...sch.rows.map(r => r.travelKm), sch.back].filter(k => k > 0.05).map(k => U.leg(k));
+    const w = ls.filter(l => l.mode === 'walk'), t = ls.filter(l => l.mode !== 'walk');
+    return [w.length ? `🚶 도보 ${w.reduce((a, l) => a + l.min, 0)}분` : '', t.length ? `🚇 지하철 ${t.length}번 ${t.reduce((a, l) => a + l.min, 0)}분` : ''].filter(Boolean).join(' · ') || '이동 없음';
+  }
   function routeDay(s, p, d, i) {
     const key = p.id + '_' + i, open = !!ui.rOpen[key], col = DAY_COLORS[i % 8];
     const nm = it => it.placeId ? esc(s.places[it.placeId]?.name || '?') : esc(it.free || '자유');
@@ -304,7 +309,8 @@
     return `<div class="rday open" style="border-left-color:${col}">${head}
       ${d.items.map((it, j) => {
         const r = at[j], pl = s.places[it.placeId];
-        return `<div class="ritem"><span class="time">${r ? U.hm(r.arrive) : ''}</span>
+        const lg = r && r.travelKm > 0.05 ? `<div class="rleg">${U.travelLabel(r.travelKm)}</div>` : '';
+        return `${lg}<div class="ritem"><span class="time">${r ? U.hm(r.arrive) : ''}</span>
           <span class="grow">${it.meal ? `<span class="badge warn">${esc(it.meal)}</span> ` : ''}${pl && pl.kind === 'food' ? (FOOD.MAINS[pl.foodMain]?.icon || '🍴') + ' ' : ''}${nm(it)}</span>
           <span class="rtools"><button class="btn sm" data-action="mv" ${ctx} data-i="${j}" data-d="-1" ${j === 0 ? 'disabled' : ''}>↑</button><button class="btn sm" data-action="mv" ${ctx} data-i="${j}" data-d="1" ${j === d.items.length - 1 ? 'disabled' : ''}>↓</button>
           <select class="btn sm" data-moveday="${j}" ${ctx}><option value="">다른 날로</option>${p.days.map((dd, k) => k === i ? '' : `<option value="${k}">${U.dayLabel(dd.date, k)}</option>`).join('')}</select>
@@ -312,7 +318,7 @@
       }).join('') || '<div class="empty small">이 날은 비어 있어요</div>'}
       ${sch.tooLate ? '<div class="small" style="color:#b91c1c">⚠️ 공항 가는 시간보다 늦어요. 장소를 빼거나 옮겨 주세요.</div>' : ''}
       <div class="tools"><button class="btn sm" data-action="itemAdd" ${ctx}>+ 장소 추가</button><button class="btn sm" data-action="reoptimize" ${ctx}>🔀 순서 최적화</button>
-      <button class="btn sm" data-action="viewDay" ${ctx}>🗓️ 시간표·지도</button><span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km</span></div></div>`;
+      <button class="btn sm" data-action="viewDay" ${ctx}>🗓️ 시간표·지도</button><span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div></div>`;
   }
 
   // ---------- 탭 6: 일정 ----------
@@ -356,7 +362,7 @@
       const p = r.p;
       const fm = p && p.kind === 'food' ? FOOD.MAINS[p.foodMain] : null;
       const who = r.it.memberIds.length ? avatars(r.it.memberIds) : '<span class="small muted">모두</span>';
-      return `${r.travelKm ? `<div class="move">${U.travelLabel(r.travelKm)}</div>` : ''}
+      return `${r.travelKm > 0.05 ? `<div class="move">${U.travelLabel(r.travelKm)} <a class="small" target="_blank" rel="noopener" href="${U.legLink(r.from, p, r.travelKm)}">경로 보기</a></div>` : ''}
         <div class="item" style="margin:6px 0"><span class="time">${U.hm(r.arrive)}</span><div class="body">
           <div class="name">${r.it.meal ? `<span class="badge warn">${esc(r.it.meal)}</span> ` : ''}${r.fixed !== null && r.fixed !== undefined ? `<span class="badge ok">🎫 예약 ${U.hm(r.fixed)}</span> ` : ''}${p ? esc(p.name) : esc(r.it.free || '자유')}${r.late ? ' <span class="badge" style="background:#fee2e2;color:#991b1b">예약 시간보다 늦어요</span>' : ''}</div>
           <div class="meta">${fm ? fm.icon + ' ' + fm.label + (p.foodSub ? '·' + esc(p.foodSub) : '') + ' · ' : ''}~${U.hm(r.leave)} (${r.leave - r.arrive}분) · ${who} ${r.it.note ? '· ' + esc(r.it.note) : ''}</div>
@@ -368,8 +374,8 @@
             ${p ? `<button class="btn sm" data-action="itemCost" data-i="${r.i}">💰</button>${placeLinks(p)}` : ''}
             <button class="btn sm bad" data-action="itemDel" data-i="${r.i}">✕</button></div></div></div>`;
     }).join('')}
-      ${sch.back ? `<div class="move">${U.travelLabel(sch.back)}</div>` : ''}
-      <div class="row"><span class="time">${U.hm(sch.end)}</span><b>${sch.outF ? '✈️ ' + esc(sch.outF.airport?.name || '공항') + ' 도착 (출발 ' + esc((sch.outF.dep || '').slice(11, 16)) + ' ' + esc(sch.outF.no || '') + ')' : '🏨 숙소 도착'}</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km</span></div>
+      ${sch.back > 0.05 ? `<div class="move">${U.travelLabel(sch.back)} <a class="small" target="_blank" rel="noopener" href="${U.legLink(sch.backFrom, sch.endPt, sch.back)}">경로 보기</a></div>` : ''}
+      <div class="row"><span class="time">${U.hm(sch.end)}</span><b>${sch.outF ? '✈️ ' + esc(sch.outF.airport?.name || '공항') + ' 도착 (출발 ' + esc((sch.outF.dep || '').slice(11, 16)) + ' ' + esc(sch.outF.no || '') + ')' : '🏨 숙소 도착'}</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div>
       ${sch.tooLate ? `<div class="card" style="background:#fef2f2;margin-top:8px">⚠️ 공항에 ${U.hm(sch.limit)}까지 가야 하는데 늦어요. 장소를 빼거나 다른 날로 옮겨 주세요.</div>` : ''}
     </div>
     <div class="row"><button class="btn" data-action="itemAdd">+ 장소 추가</button><button class="btn" data-action="reoptimize">🔀 이 날 순서 최적화</button>
