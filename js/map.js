@@ -68,7 +68,8 @@ const MapView = (() => {
         markers.forEach(m => {
           const icon = L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 28], popupAnchor: [0, -26], html: `<div class="pin" style="background:${m.color || '#2563eb'}"><span>${U.esc(m.label || '')}</span></div>` });
           const mk = L.marker([m.lat, m.lng], { icon, zIndexOffset: m.z || 0 }).addTo(layer);
-          if (m.title) mk.bindPopup(`<b>${U.esc(m.title)}</b>${m.sub ? '<br>' + U.esc(m.sub) : ''}<br><a href="${U.gmapsLink(m.place || m)}" target="_blank" rel="noopener">구글 지도에서 보기</a>`);
+          if (m.html) mk.bindPopup(() => typeof m.html === 'function' ? m.html() : m.html);
+          else if (m.title) mk.bindPopup(`<b>${U.esc(m.title)}</b>${m.sub ? '<br>' + U.esc(m.sub) : ''}<br><a href="${U.gmapsLink(m.place || m)}" target="_blank" rel="noopener">구글 지도에서 보기</a>`);
         });
       },
       fit(points) {
@@ -144,7 +145,7 @@ const MapView = (() => {
             icon: { path: google.maps.SymbolPath.CIRCLE, scale: 13, fillColor: m.color || '#2563eb', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 }
           });
           if (m.title) mk.addListener('click', () => {
-            info.setContent(`<b>${U.esc(m.title)}</b>${m.sub ? '<br>' + U.esc(m.sub) : ''}<br><a href="${U.gmapsLink(m.place || m)}" target="_blank" rel="noopener">구글 지도에서 보기</a>`);
+            info.setContent(m.html ? (typeof m.html === 'function' ? m.html() : m.html) : `<b>${U.esc(m.title)}</b>${m.sub ? '<br>' + U.esc(m.sub) : ''}<br><a href="${U.gmapsLink(m.place || m)}" target="_blank" rel="noopener">구글 지도에서 보기</a>`);
             info.open({ map, anchor: mk });
           });
           objs.push(mk);

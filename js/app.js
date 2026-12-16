@@ -472,14 +472,14 @@
         hs.forEach(h => markers.push(hotelMk(h)));
         const base = s.hotels[ui.foodBase];
         if (base) fit.push(base);
-        ui.foodResults.filter(r => ui.foodFilter === 'all' || r.foodMain === ui.foodFilter).forEach(r => { const f = ui.focus?.key === 'r:' + r.placeId; markers.push({ lat: r.lat, lng: r.lng, label: FOOD.MAINS[r.foodMain].icon, color: f ? '#dc2626' : '#cbd5e1', ...(f ? { z: 60 } : {}), title: r.name, sub: FOOD.MAINS[r.foodMain].label, place: r }); fit.push(r); });
-        placesOf('food').forEach(p => { const f = ui.focus?.key === 'p:' + p.id; markers.push({ lat: p.lat, lng: p.lng, label: FOOD.MAINS[p.foodMain]?.icon || '🍴', color: f ? '#dc2626' : '#ea580c', title: p.name, sub: (p.foodSub || FOOD.MAINS[p.foodMain]?.label) + ' · 점수 ' + Planner.score(p, s), place: p, z: f ? 60 : 20 }); fit.push(p); });
+        ui.foodResults.filter(r => ui.foodFilter === 'all' || r.foodMain === ui.foodFilter).forEach(r => { const f = ui.focus?.key === 'r:' + r.placeId; markers.push({ lat: r.lat, lng: r.lng, label: FOOD.MAINS[r.foodMain].icon, color: f ? '#dc2626' : '#cbd5e1', ...(f ? { z: 60 } : {}), html: () => placeInfoHtml(r, 'res', ui.foodResults.indexOf(r)), title: r.name, sub: FOOD.MAINS[r.foodMain].label, place: r }); fit.push(r); });
+        placesOf('food').forEach(p => { const f = ui.focus?.key === 'p:' + p.id; markers.push({ lat: p.lat, lng: p.lng, label: FOOD.MAINS[p.foodMain]?.icon || '🍴', color: f ? '#dc2626' : '#ea580c', html: () => placeInfoHtml(p, 'cand'), title: p.name, sub: (p.foodSub || FOOD.MAINS[p.foodMain]?.label) + ' · 점수 ' + Planner.score(p, s), place: p, z: f ? 60 : 20 }); fit.push(p); });
         if (ui.results.food) { resMk(ui.results.food); fit = ui.results.food.slice(); }
         break;
       }
       case 'wish':
         hs.forEach(h => markers.push(hotelMk(h)));
-        placesOf('spot').forEach(p => { const m = mem(p.addedBy), f = ui.focus?.key === 'p:' + p.id; markers.push({ lat: p.lat, lng: p.lng, label: p.mustGo ? '★' : String(Planner.score(p, s)), color: f ? '#dc2626' : m?.color || '#2563eb', ...(f ? { z: 60 } : {}), title: p.name, sub: (m ? m.name + ' 추천 · ' : '') + '점수 ' + Planner.score(p, s), place: p }); fit.push(p); });
+        placesOf('spot').forEach(p => { const m = mem(p.addedBy), f = ui.focus?.key === 'p:' + p.id; markers.push({ lat: p.lat, lng: p.lng, label: p.mustGo ? '★' : String(Planner.score(p, s)), color: f ? '#dc2626' : m?.color || '#2563eb', ...(f ? { z: 60 } : {}), html: () => placeInfoHtml(p, 'cand'), title: p.name, sub: (m ? m.name + ' 추천 · ' : '') + '점수 ' + Planner.score(p, s), place: p }); fit.push(p); });
         if (ui.results.wish) { resMk(ui.results.wish); fit = ui.results.wish.slice(); }
         if (!fit.length && s.destination) fit.push(s.destination);
         break;
@@ -573,6 +573,30 @@
     });
   }
 
+  // 지도 정보창: 목록 카드와 같은 정보 (타베로그 칸만 제외)
+  function placeInfoHtml(src, kind, i) {
+    const s = S();
+    const food = src.kind === 'food' || kind === 'res';
+    const fm = food ? FOOD.MAINS[src.foodMain] : null;
+    const by = kind === 'cand' ? mem(src.addedBy) : null;
+    const have = kind === 'res' && Object.values(s.places).some(p => p.placeId && p.placeId === src.placeId);
+    const hotel = s.hotels[ui.foodBase] || Object.values(s.hotels)[0];
+    const dist = src.dist || (hotel && hotel.lat && src.lat ? U.dist(hotel, src) : 0);
+    const v = src.votes || {};
+    const up = Object.values(v).filter(x => x > 0).length, down = Object.values(v).filter(x => x < 0).length;
+    return `<div class="mappick"><b style="font-size:15px">${esc(src.name)}</b> ${src.booking ? bookingBadge(src) : ''}
+      <div class="small" style="margin:4px 0;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        ${fm ? `<span class="badge">${fm.icon} ${fm.label}${src.foodSub ? ' · ' + esc(src.foodSub) : ''}</span>` : ''}
+        ${dist ? `<span class="muted">${dist < 1 ? Math.round(dist * 1000) + 'm' : dist.toFixed(1) + 'km'}${kind !== 'res' && hotel ? ' (숙소에서)' : ''}</span>` : ''}
+        ${src.rating ? `<b>⭐${src.rating}</b>${src.ratingCount ? `<span class="muted">(${src.ratingCount})</span>` : ''}` : (food ? '<span class="muted">평점 없음</span>' : '')}
+        ${src.price ? `<span class="price">💴 ${esc(src.price)}</span>` : ''}
+</div>
+      ${kind === 'cand' ? `<div class="small muted" style="margin-bottom:4px">${by ? esc(by.name) + ' 추천 · ' : ''}👍 ${up}${down ? ' 👎 ' + down : ''} · 점수 ${Planner.score(src, s)}${src.memo ? ' · ' + esc(src.memo) : ''}</div>` : ''}
+      ${src.address ? `<div class="small muted" style="margin-bottom:6px">${esc(String(src.address).slice(0, 70))}</div>` : ''}
+      <div style="display:flex;gap:6px;flex-wrap:wrap">${kind === 'res' ? (have ? '<span class="badge ok">후보에 담음</span>' : `<button class="btn sm pri" data-action="addFood" data-i="${i}">+ 후보</button>`) : ''}
+      <a class="btn sm" href="${U.gmapsLink(src)}" target="_blank" rel="noopener">구글맵</a></div></div>`;
+  }
+
   // ---------- 장소 추가 ----------
   function newPlace(r, kind) {
     const exists = Object.values(S().places).find(p => p.placeId && p.placeId === r.placeId && p.kind === kind);
@@ -614,12 +638,7 @@
       ui.focus = { key };
       render();
       MapView.setCenter(src, 17);
-      const fm = src.kind === 'spot' ? null : FOOD.MAINS[src.foodMain];
-      const have = d.src === 'res' && Object.values(S().places).some(p => p.placeId && p.placeId === src.placeId);
-      const html = `<div class="mappick"><b style="font-size:15px">${esc(src.name)}</b>
-        <div class="small muted" style="margin:2px 0 8px">${fm ? fm.icon + ' ' + fm.label + (src.foodSub ? ' · ' + esc(src.foodSub) : '') + ' · ' : ''}${src.rating ? '⭐ ' + src.rating + (src.ratingCount ? ' (' + src.ratingCount + ')' : '') : ''}${src.price ? ' · 💴 ' + esc(src.price) : ''}${src.dist ? ' · ' + Math.round(src.dist * 1000) + 'm' : ''}${d.src === 'cand' ? ' · 점수 ' + Planner.score(src, S()) : ''}</div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">${d.src === 'res' ? (have ? '<span class="badge ok">후보에 담음</span>' : `<button class="btn sm pri" data-action="addFood" data-i="${d.i}">+ 후보</button>`) : ''}
-        <a class="btn sm" href="${U.gmapsLink(src)}" target="_blank" rel="noopener">구글맵</a></div></div>`;
+      const html = placeInfoHtml(src, d.src, d.i);
       setTimeout(() => MapView.popup(src, html), 150);
       if (innerWidth < 800) { const m = $('#map'); if (m && m.getBoundingClientRect().bottom < 60) m.scrollIntoView({ behavior: 'smooth' }); }
     },
