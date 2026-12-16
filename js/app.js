@@ -229,7 +229,7 @@
       <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.rating ? '⭐' + p.rating : ''} ${tbBox(p)} ${p.memo ? '· ' + esc(p.memo) : ''}</div>
       <div class="tools"><select class="btn sm" data-catfor="${p.id}">${Object.entries(FOOD.MAINS).map(([k, m]) => `<option value="${k}" ${k === p.foodMain ? 'selected' : ''}>${m.icon} ${m.label}</option>`).join('')}</select>
       <select class="btn sm" data-subfor="${p.id}"><option value="">세부 종류 없음</option>${FOOD.subsOf(p.foodMain).map(s => `<option ${s === p.foodSub ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
-      ${placeLinks(p)}<button class="btn sm" data-action="editPlace" data-id="${p.id}">메모</button><button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>
+      ${placeLinks(p)}${Journal.visitBtn(p)}<button class="btn sm" data-action="editPlace" data-id="${p.id}">메모</button><button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>
       ${voteBox(p)}</div>`;
   }
 
@@ -256,7 +256,7 @@
       return `<div class="item ${ui.focus?.key === 'p:' + p.id ? 'sel' : ''}"><div class="body"><div class="name pick" data-action="foodShow" data-src="cand" data-id="${p.id}">📍 ${p.mustGo ? '⭐ ' : ''}${esc(p.name)} ${bookingBadge(p)}</div>
         <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) : ''} · 머무는 시간 ${p.durationMin || 90}분 ${p.memo ? '· ' + esc(p.memo) : ''}</div>
         <div class="tools"><button class="btn sm ${p.mustGo ? 'on' : ''}" data-action="must" data-id="${p.id}">⭐ 꼭 가기</button>
-        <button class="btn sm" data-action="editPlace" data-id="${p.id}">메모·시간</button>${placeLinks(p)}
+        <button class="btn sm" data-action="editPlace" data-id="${p.id}">메모·시간</button>${placeLinks(p)}${Journal.visitBtn(p)}
         <button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>${voteBox(p)}</div>`;
   }
 
@@ -506,6 +506,10 @@
       case 'social':
         Object.values(Social.posts).filter(p => p.place?.lat).forEach(p => { markers.push({ lat: p.place.lat, lng: p.place.lng, label: { companion: '동', raid: '레', group: '단' }[p.type] || '•', color: { companion: '#16a34a', raid: '#ea580c', group: '#7c3aed' }[p.type] || '#2563eb', title: p.title, sub: `${p.date || ''} ${p.time || ''} · ${Social.count(p)}명`, place: p.place }); fit.push(p.place); });
         break;
+      case 'log':
+        hs.forEach(h => markers.push(hotelMk(h)));
+        Journal.markers(markers, fit);
+        break;
       case 'cost':
         hs.forEach(h => { markers.push(hotelMk(h)); fit.push(h); });
         break;
@@ -531,10 +535,11 @@
     $('#meBtn').title = m ? m.name + ' (나)' : '나는 누구?';
     document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
     const scroll = $('#panel').scrollTop;
-    const f = { trip: tabTrip, hotel: tabHotel, food: tabFood, wish: tabWish, route: tabRoute, plan: tabPlan, cost: tabCost, social: tabSocial }[ui.tab] || tabTrip;
+    const f = { trip: tabTrip, hotel: tabHotel, food: tabFood, wish: tabWish, route: tabRoute, plan: tabPlan, cost: tabCost, social: tabSocial, log: Journal.tab }[ui.tab] || tabTrip;
     $('#panel').innerHTML = f();
     $('#panel').scrollTop = scroll;
     drawMap();
+    Journal.hydrate();
   }
   document.addEventListener('focusout', () => setTimeout(() => { if (ui.pendingRender) render(); }, 50));
 
@@ -703,7 +708,7 @@
         <div class="actions"><button class="btn" data-action="closeModal">취소</button><button class="btn pri" data-action="savePlace" data-id="${p.id}">저장</button></div>`);
     },
     savePlace(d) { Store.patch({ [`places/${d.id}/memo`]: $('#p_memo').value.trim(), [`places/${d.id}/durationMin`]: Number($('#p_dur').value) || 60 }); closeModal(); },
-    delPlace(d) { if (confirm('삭제할까요? 일정에서도 빠져요.')) Store.set('places/' + d.id, null); },
+    delPlace(d) { if (confirm('삭제할까요? 일정에서도 빠져요.')) Store.patch({ ['places/' + d.id]: null, ['visits/' + d.id]: null }); },
     wishFilter(d) { ui.wishFilter = d.v; render(); },
 
     generate() {
@@ -1382,6 +1387,8 @@
     setTimeout(() => $('#m_name')?.focus(), 50);
   }
 
+  Object.assign(A, Journal.init({ ui, meId, mem, dot, toast, showModal, closeModal, render, whoami: () => A.whoami() }));
+
   // ---------- 이벤트 연결 ----------
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-action]');
@@ -1452,6 +1459,7 @@
     const s = S();
     if (s.destination) MapView.setCenter(s.destination, 12);
     render();
+    Journal.start();
     if (soc) return; // 모집 링크로 온 사람은 가족 여행 참여 창을 띄우지 않음
     if (!me()) {
       if (!members().length) memberModal({}, true);
