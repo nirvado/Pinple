@@ -68,7 +68,9 @@
   function tabTrip() {
     const s = S();
     const ms = members();
-    const tripsList = Object.entries(Store.trips()).filter(([id]) => id !== Store.tripId);
+    const tl = Store.trips();
+    if (!tl[Store.tripId]) tl[Store.tripId] = { name: s.name, updatedAt: Date.now() };
+    const allTrips = Object.entries(tl).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
     return `
     <div class="card"><h2>진행 순서</h2><ol class="steps">${stepStatus().map(([t, d], i) => `<li class="${d ? 'done' : ''}"><a href="#" data-action="tab" data-tab="${['trip', 'hotel', 'food', 'wish', 'route', 'plan', 'cost'][i]}">${t}</a></li>`).join('')}</ol></div>
     <div class="card"><h2>여행 기본 정보</h2>
@@ -97,7 +99,9 @@
       <button class="btn mt" data-action="addFlight">+ 항공편 직접 입력</button>
     </div>
     <div class="card"><h2>내 여행 목록</h2>
-      ${tripsList.length ? tripsList.map(([id, t]) => `<div class="member-row"><div class="grow">${esc(t.name || id)}</div><button class="btn sm" data-action="openTrip" data-id="${id}">열기</button></div>`).join('') : '<p class="hint">다른 여행이 없어요.</p>'}
+      ${allTrips.map(([id, t]) => `<div class="member-row"><div class="grow">${esc(t.name || id)} ${id === Store.tripId ? '<span class="badge pri">지금 보는 중</span>' : ''}</div>
+        ${id === Store.tripId ? '' : `<button class="btn sm" data-action="openTrip" data-id="${id}">열기</button>`}
+        <button class="btn sm bad" data-action="askDelTrip" data-id="${id}">삭제</button></div>`).join('') || '<p class="hint">여행이 없어요.</p>'}
       <button class="btn mt" data-action="newTrip">+ 새 여행 만들기</button>
     </div>`;
   }
@@ -907,6 +911,32 @@
       };
       inp.click();
     },
+    askDelTrip(d) {
+      const id = d.id, cur = id === Store.tripId;
+      let t = null; try { t = cur ? S() : JSON.parse(localStorage.getItem('tp_trip_' + id) || 'null'); } catch (e) { }
+      const name = (t && t.name) || Store.trips()[id]?.name || id;
+      const me_ = localStorage.getItem('tp_me_' + id);
+      const owner = !t || !t.ownerId || t.ownerId === me_;
+      const shared = Store.mode === 'remote' || !!Store.cfg().firebaseDbUrl;
+      showModal(`<h2>🗑️ "${esc(name)}" 삭제</h2>
+        <button class="btn wide" data-action="delTrip" data-id="${id}" data-all="">이 기기 목록에서만 빼기</button>
+        <p class="hint">다른 가족의 일정은 그대로예요. 초대 링크로 다시 열 수 있어요.</p>
+        ${shared ? (owner ? `<button class="btn bad wide mt" data-action="delTrip" data-id="${id}" data-all="1">모두에게서 완전히 삭제</button>
+        <p class="hint">함께 쓰는 모든 사람에게서 장소·투표·일정·비용이 지워지고 되돌릴 수 없어요.</p>` : '<p class="hint">완전 삭제는 여행을 만든 사람만 할 수 있어요.</p>') : ''}
+        <div class="actions"><button class="btn" data-action="closeModal">취소</button></div>`);
+    },
+    async delTrip(d) {
+      const id = d.id;
+      try {
+        if (d.all) await Store.removeEverywhere(id); else Store.remove(id);
+        localStorage.removeItem('tp_me_' + id);
+      } catch (e) { console.warn(e); return toast('삭제하지 못했어요. 인터넷 연결을 확인해 주세요'); }
+      if (id === Store.tripId) {
+        const next = Object.entries(Store.trips()).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0))[0]?.[0] || U.id(10);
+        location.hash = 'trip=' + next; location.reload(); return;
+      }
+      closeModal(); toast(d.all ? '모두에게서 삭제했어요' : '목록에서 뺐어요');
+    },
     deleteTrip() {
       if (!confirm('이 기기에서 이 여행을 지울까요?')) return;
       Store.remove(Store.tripId);
@@ -1363,6 +1393,7 @@
     history.replaceState(null, '', '#trip=' + id);
     await MapView.init($('#map'), null);
     await Store.open(id);
+    if (Store.deletedTrip) { toast('이 여행은 만든 사람이 삭제했어요', 3500); location.hash = 'trip=' + U.id(10); setTimeout(() => location.reload(), 1500); return; }
     if (imp) {
       try { Store.mergeIn(await U.jsonFromB64url(imp)); toast('받은 여행 내용을 합쳤어요'); }
       catch (e) { console.warn(e); toast('링크 내용을 읽지 못했어요'); }

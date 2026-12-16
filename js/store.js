@@ -82,6 +82,7 @@ const Store = (() => {
       setStatus('연결 중…');
       try {
         const r = await remote('GET', '');
+        if (r && r.deleted) { remove(id); state = normalize(empty(id), id); deletedTrip = true; setStatus('삭제된 여행'); return state; }
         if (r) state = normalize(r, id);
         else await remote('PUT', '', state);
         saveLocal();
@@ -105,6 +106,7 @@ const Store = (() => {
       if (isPatch) {
         for (const [k, v] of Object.entries(msg.data || {})) setAt(state, [...parts, ...k.split('/')], v);
       } else if (!parts.length) {
+        if (msg.data && msg.data.deleted) { es.close(); remove(tripId); location.reload(); return; }
         if (msg.data) state = normalize(msg.data, tripId);
       } else setAt(state, parts, msg.data);
       state = normalize(state, tripId);
@@ -165,6 +167,16 @@ const Store = (() => {
     if (mode === 'remote') remote('PUT', '', state).catch(e => console.warn(e));
   }
 
+  let deletedTrip = false;
+  // 모두에게서 삭제: 데이터 대신 '삭제됨' 표시를 남겨, 다른 기기의 옛 사본이 다시 올라오지 않게 함
+  async function removeEverywhere(id) {
+    if (dbUrl()) {
+      const r = await fetch(`${dbUrl()}/trips/${id}.json`, { method: 'PUT', body: JSON.stringify({ deleted: true, deletedAt: Date.now() }) });
+      if (!r.ok) throw new Error('DB ' + r.status);
+    }
+    if (id === tripId && es) { es.close(); es = null; }
+    remove(id);
+  }
   function remove(id) {
     localStorage.removeItem('tp_trip_' + id);
     const l = trips(); delete l[id];
@@ -172,7 +184,7 @@ const Store = (() => {
   }
 
   return {
-    open, set, patch, mergeIn, replaceAll, trips, remove, cfg,
+    open, set, patch, mergeIn, replaceAll, trips, remove, removeEverywhere, cfg, get deletedTrip() { return deletedTrip; },
     get state() { return state; }, get tripId() { return tripId; }, get mode() { return mode; }, get status() { return status; },
     onChange(f) { listeners.push(f); },
     saveCfg(c) { localStorage.setItem('tp_cfg', JSON.stringify(c)); }
