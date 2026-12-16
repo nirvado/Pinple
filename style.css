@@ -155,3 +155,4 @@ body.panel-hidden .panel-toggle::before{content:'◀'}
 .rday .tools{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .ritem .grow,.rday-head .grow{flex:1;min-width:0}
 .rleg{font-size:11px;color:var(--sub);margin:2px 0 0 46px}
+.item .name.pick{cursor:pointer}.item .name.pick:hover{color:var(--pri);text-decoration:underline}.item.sel{border-color:#dc2626;box-shadow:0 0 0 2px #fecaca}

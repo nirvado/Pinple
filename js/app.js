@@ -213,7 +213,7 @@
       ${jp ? `<p class="hint small">타베로그는 공개 API가 없어 점수를 자동으로 못 가져와요. 식당 옆 "타베로그"를 눌러 점수를 보고 칸에 적으면, ${ui.minTabelog} 미만은 바로 숨겨지고 가족 모두에게 공유돼요.</p>` : ''}
       ${ui.foodResults.length ? `${hidden ? `<p class="small muted">기준 미달 ${hidden}곳은 숨겼어요. 더 보려면 범위를 넓혀 보세요.</p>` : ''}<div class="chips mt"><button class="chip ${ui.foodFilter === 'all' ? 'on' : ''}" data-action="foodFilter" data-v="all">전체 ${passed.length}</button>
         ${mainsInRes.map(m => `<button class="chip ${ui.foodFilter === m ? 'on' : ''}" data-action="foodFilter" data-v="${m}">${FOOD.MAINS[m].icon} ${FOOD.MAINS[m].label}</button>`).join('')}</div>
-        <div class="results list">${res.map(r => `<div class="item"><div class="body"><div class="name">${esc(r.name)}</div>
+        <div class="results list">${res.map(r => `<div class="item ${ui.focus?.key === 'r:' + r.placeId ? 'sel' : ''}"><div class="body"><div class="name pick" data-action="foodShow" data-src="res" data-i="${ui.foodResults.indexOf(r)}">📍 ${esc(r.name)}</div>
           <div class="meta"><span class="badge">${FOOD.MAINS[r.foodMain].icon} ${FOOD.MAINS[r.foodMain].label}${r.foodSub ? ' · ' + esc(r.foodSub) : ''}</span> ${r.dist ? Math.round(r.dist * 1000) + 'm' : ''} ${r.rating ? '<b>⭐' + r.rating + '</b>' + (r.ratingCount ? ` <span class="muted">(${r.ratingCount})</span>` : '') : '<span class="muted">평점 없음</span>'} ${tbBox(r)}</div></div>
           ${existing.has(r.placeId) ? '<span class="badge ok">담음</span>' : `<button class="btn sm pri" data-action="addFood" data-i="${ui.foodResults.indexOf(r)}">+ 후보</button>`}</div>`).join('')}</div>` : ''}
     </div>
@@ -225,7 +225,7 @@
   }
   function foodItem(p) {
     const by = mem(p.addedBy);
-    return `<div class="item"><div class="body"><div class="name">${esc(p.name)} ${bookingBadge(p)}</div>
+    return `<div class="item ${ui.focus?.key === 'p:' + p.id ? 'sel' : ''}"><div class="body"><div class="name pick" data-action="foodShow" data-src="cand" data-id="${p.id}">📍 ${esc(p.name)} ${bookingBadge(p)}</div>
       <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.rating ? '⭐' + p.rating : ''} ${tbBox(p)} ${p.memo ? '· ' + esc(p.memo) : ''}</div>
       <div class="tools"><select class="btn sm" data-catfor="${p.id}">${Object.entries(FOOD.MAINS).map(([k, m]) => `<option value="${k}" ${k === p.foodMain ? 'selected' : ''}>${m.icon} ${m.label}</option>`).join('')}</select>
       <select class="btn sm" data-subfor="${p.id}"><option value="">세부 종류 없음</option>${FOOD.subsOf(p.foodMain).map(s => `<option ${s === p.foodSub ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
@@ -253,7 +253,7 @@
   }
   function wishItem(p) {
       const by = mem(p.addedBy);
-      return `<div class="item"><div class="body"><div class="name">${p.mustGo ? '⭐ ' : ''}${esc(p.name)} ${bookingBadge(p)}</div>
+      return `<div class="item ${ui.focus?.key === 'p:' + p.id ? 'sel' : ''}"><div class="body"><div class="name pick" data-action="foodShow" data-src="cand" data-id="${p.id}">📍 ${p.mustGo ? '⭐ ' : ''}${esc(p.name)} ${bookingBadge(p)}</div>
         <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) : ''} · 머무는 시간 ${p.durationMin || 90}분 ${p.memo ? '· ' + esc(p.memo) : ''}</div>
         <div class="tools"><button class="btn sm ${p.mustGo ? 'on' : ''}" data-action="must" data-id="${p.id}">⭐ 꼭 가기</button>
         <button class="btn sm" data-action="editPlace" data-id="${p.id}">메모·시간</button>${placeLinks(p)}
@@ -471,14 +471,14 @@
         hs.forEach(h => markers.push(hotelMk(h)));
         const base = s.hotels[ui.foodBase];
         if (base) fit.push(base);
-        ui.foodResults.filter(r => ui.foodFilter === 'all' || r.foodMain === ui.foodFilter).forEach(r => { markers.push({ lat: r.lat, lng: r.lng, label: FOOD.MAINS[r.foodMain].icon, color: '#cbd5e1', title: r.name, sub: FOOD.MAINS[r.foodMain].label, place: r }); fit.push(r); });
-        placesOf('food').forEach(p => { markers.push({ lat: p.lat, lng: p.lng, label: FOOD.MAINS[p.foodMain]?.icon || '🍴', color: '#ea580c', title: p.name, sub: (p.foodSub || FOOD.MAINS[p.foodMain]?.label) + ' · 점수 ' + Planner.score(p, s), place: p, z: 20 }); fit.push(p); });
+        ui.foodResults.filter(r => ui.foodFilter === 'all' || r.foodMain === ui.foodFilter).forEach(r => { const f = ui.focus?.key === 'r:' + r.placeId; markers.push({ lat: r.lat, lng: r.lng, label: FOOD.MAINS[r.foodMain].icon, color: f ? '#dc2626' : '#cbd5e1', ...(f ? { z: 60 } : {}), title: r.name, sub: FOOD.MAINS[r.foodMain].label, place: r }); fit.push(r); });
+        placesOf('food').forEach(p => { const f = ui.focus?.key === 'p:' + p.id; markers.push({ lat: p.lat, lng: p.lng, label: FOOD.MAINS[p.foodMain]?.icon || '🍴', color: f ? '#dc2626' : '#ea580c', title: p.name, sub: (p.foodSub || FOOD.MAINS[p.foodMain]?.label) + ' · 점수 ' + Planner.score(p, s), place: p, z: f ? 60 : 20 }); fit.push(p); });
         if (ui.results.food) { resMk(ui.results.food); fit = ui.results.food.slice(); }
         break;
       }
       case 'wish':
         hs.forEach(h => markers.push(hotelMk(h)));
-        placesOf('spot').forEach(p => { const m = mem(p.addedBy); markers.push({ lat: p.lat, lng: p.lng, label: p.mustGo ? '★' : String(Planner.score(p, s)), color: m?.color || '#2563eb', title: p.name, sub: (m ? m.name + ' 추천 · ' : '') + '점수 ' + Planner.score(p, s), place: p }); fit.push(p); });
+        placesOf('spot').forEach(p => { const m = mem(p.addedBy), f = ui.focus?.key === 'p:' + p.id; markers.push({ lat: p.lat, lng: p.lng, label: p.mustGo ? '★' : String(Planner.score(p, s)), color: f ? '#dc2626' : m?.color || '#2563eb', ...(f ? { z: 60 } : {}), title: p.name, sub: (m ? m.name + ' 추천 · ' : '') + '점수 ' + Planner.score(p, s), place: p }); fit.push(p); });
         if (ui.results.wish) { resMk(ui.results.wish); fit = ui.results.wish.slice(); }
         if (!fit.length && s.destination) fit.push(s.destination);
         break;
@@ -593,6 +593,22 @@
         box.innerHTML = ui.gResults.length ? ui.gResults.map((r, i) => `<button type="button" data-action="gPick" data-i="${i}"><b>${esc(r.name)}</b>${r.rating ? ` <span class="small" style="display:inline">⭐${r.rating}</span>` : ''}<span class="small">${esc(r.address || '')}</span></button>`).join('')
           : '<div class="small muted" style="padding:10px">결과가 없어요</div>';
       } catch (e) { console.warn(e); box.innerHTML = '<div class="small muted" style="padding:10px">검색에 실패했어요</div>'; }
+    },
+    foodShow(d) {
+      const src = d.src === 'res' ? ui.foodResults[+d.i] : S().places[d.id];
+      if (!src || !src.lat) return toast('위치 정보가 없어요');
+      const key = d.src === 'res' ? 'r:' + src.placeId : 'p:' + src.id;
+      ui.focus = { key };
+      render();
+      MapView.setCenter(src, 17);
+      const fm = src.kind === 'spot' ? null : FOOD.MAINS[src.foodMain];
+      const have = d.src === 'res' && Object.values(S().places).some(p => p.placeId && p.placeId === src.placeId);
+      const html = `<div class="mappick"><b style="font-size:15px">${esc(src.name)}</b>
+        <div class="small muted" style="margin:2px 0 8px">${fm ? fm.icon + ' ' + fm.label + (src.foodSub ? ' · ' + esc(src.foodSub) : '') + ' · ' : ''}${src.rating ? '⭐ ' + src.rating + (src.ratingCount ? ' (' + src.ratingCount + ')' : '') : ''}${src.dist ? ' · ' + Math.round(src.dist * 1000) + 'm' : ''}${d.src === 'cand' ? ' · 점수 ' + Planner.score(src, S()) : ''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${d.src === 'res' ? (have ? '<span class="badge ok">후보에 담음</span>' : `<button class="btn sm pri" data-action="addFood" data-i="${d.i}">+ 후보</button>`) : ''}
+        <a class="btn sm" href="${U.gmapsLink(src)}" target="_blank" rel="noopener">구글맵</a></div></div>`;
+      setTimeout(() => MapView.popup(src, html), 150);
+      if (innerWidth < 800) { const m = $('#map'); if (m && m.getBoundingClientRect().bottom < 60) m.scrollIntoView({ behavior: 'smooth' }); }
     },
     gPick(d) {
       const r = ui.gResults[+d.i]; if (!r) return;
