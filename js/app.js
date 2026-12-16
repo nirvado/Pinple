@@ -227,10 +227,10 @@
   function foodItem(p) {
     const by = mem(p.addedBy);
     return `<div class="item ${ui.focus?.key === 'p:' + p.id ? 'sel' : ''}"><div class="body"><div class="name pick" data-action="foodShow" data-src="cand" data-id="${p.id}">📍 ${esc(p.name)} ${bookingBadge(p)}</div>
-      <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.rating ? '⭐' + p.rating + (p.ratingCount ? ` <span class="muted">(${p.ratingCount})</span>` : '') : ''}${priceTag(p)} ${tbBox(p)} ${p.memo ? '· ' + esc(p.memo) : ''}</div>
+      <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.rating ? '⭐' + p.rating + (p.ratingCount ? ` <span class="muted">(${p.ratingCount})</span>` : '') : ''}${priceTag(p)} ${tbBox(p)} ${p.memo ? '· ' + esc(p.memo) : ''}${paidTag(p) ? '<br>' + paidTag(p) : ''}</div>
       <div class="tools"><select class="btn sm" data-catfor="${p.id}">${Object.entries(FOOD.MAINS).map(([k, m]) => `<option value="${k}" ${k === p.foodMain ? 'selected' : ''}>${m.icon} ${m.label}</option>`).join('')}</select>
       <select class="btn sm" data-subfor="${p.id}"><option value="">세부 종류 없음</option>${FOOD.subsOf(p.foodMain).map(s => `<option ${s === p.foodSub ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
-      ${placeLinks(p)}<button class="btn sm" data-action="editPlace" data-id="${p.id}">메모</button><button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>
+      ${placeLinks(p)}<button class="btn sm" data-action="payFood" data-id="${p.id}">🧾 결제 기록</button><button class="btn sm" data-action="editPlace" data-id="${p.id}">메모</button><button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>
       ${voteBox(p)}</div>`;
   }
 
@@ -376,7 +376,7 @@
             <button class="btn sm bad" data-action="itemDel" data-i="${r.i}">✕</button></div></div></div>`;
     }).join('')}
       ${sch.back > 0.05 ? `<div class="move">${U.travelLabel(sch.back)} <a class="small" target="_blank" rel="noopener" href="${U.legLink(sch.backFrom, sch.endPt, sch.back)}">경로 보기</a></div>` : ''}
-      <div class="row"><span class="time">${U.hm(sch.end)}</span><b>${sch.outF ? '✈️ ' + esc(sch.outF.airport?.name || '공항') + ' 도착 (출발 ' + esc((sch.outF.dep || '').slice(11, 16)) + ' ' + esc(sch.outF.no || '') + ')' : '🏨 숙소 도착'}</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div>
+      <div class="row"><span class="time">${U.hm(sch.end)}</span><b>${sch.outF ? '✈️ ' + esc(sch.outF.airport?.name || '공항') + ' 도착' + ((sch.outF.dep || '').length >= 16 || sch.outF.no ? ' (출발 ' + esc([(sch.outF.dep || '').slice(11, 16), sch.outF.no || ''].filter(Boolean).join(' ')) + ')' : '') : '🏨 숙소 도착'}</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div>
       ${sch.tooLate ? `<div class="card" style="background:#fef2f2;margin-top:8px">⚠️ 공항에 ${U.hm(sch.limit)}까지 가야 하는데 늦어요. 장소를 빼거나 다른 날로 옮겨 주세요.</div>` : ''}
     </div>
     <div class="row"><button class="btn" data-action="itemAdd">+ 장소 추가</button><button class="btn" data-action="reoptimize">🔀 이 날 순서 최적화</button>
@@ -426,6 +426,7 @@
     const maxCat = Math.max(1, ...Object.values(r.cats));
     return `<h2>💰 비용</h2>
     <div class="card"><div class="row"><b class="grow">총 비용</b><b style="font-size:20px">${U.money(r.total, cur())}</b></div>
+      ${(() => { const by = { card: 0, cash: 0, '': 0 }; Object.values(s.expenses).forEach(x => by[x.method === 'card' || x.method === 'cash' ? x.method : ''] += Number(x.amount) || 0); return by.card || by.cash ? `<div class="small mt">💳 카드 <b>${U.money(by.card, cur())}</b> · 💵 현금 <b>${U.money(by.cash, cur())}</b>${by[''] ? ` · 안 정함 ${U.money(by[''], cur())}` : ''}</div>` : ''; })()}
       ${Object.entries(r.cats).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<div class="mt small">${EXP_CATS[c] || '📦'} ${esc(c)} <span class="right" style="float:right">${U.money(v, cur())}</span><div class="bar" style="width:${v / maxCat * 100}%"></div></div>`).join('')}
     </div>
     <div class="card"><b>1인당 부담</b><div class="sum-grid mt">${members().map(m => `<span class="t">${dot(m, true)} ${esc(m.name)}</span><span>${U.money(r.per[m.id] || 0, cur())}</span>`).join('')}</div>
@@ -433,9 +434,18 @@
     </div>
     <div class="card"><b>비용 추가</b>${expenseForm({})}</div>
     <div class="list">${xs.map(x => `<div class="item"><div class="body"><div class="name">${EXP_CATS[x.category] || '📦'} ${esc(x.title)}</div>
-      <div class="meta">${esc(x.date || '')} · ${esc(mem(x.payer)?.name || '?')} 결제 · ${x.split && x.split.length ? avatars(x.split) + ' 나눔' : '모두 나눔'}</div></div>
+      <div class="meta">${esc(x.date || '')} · ${esc(mem(x.payer)?.name || '?')} 결제${PAY_LABEL[x.method] ? ' (' + PAY_LABEL[x.method] + ')' : ''} · ${x.split && x.split.length ? avatars(x.split) + ' 나눔' : '모두 나눔'}</div></div>
       <b>${U.money(x.amount, cur())}</b><button class="btn sm" data-action="editExp" data-id="${x.id}">편집</button></div>`).join('')}</div>`;
   }
+  const PAY = [['card', '💳 카드'], ['cash', '💵 현금'], ['', '안 정함']];
+  const PAY_LABEL = { card: '💳 카드', cash: '💵 현금' };
+  const paidFor = id => Object.values(S().expenses || {}).filter(x => x.ref === 'place:' + id);
+  function paidTag(p) {
+    const xs = paidFor(p.id); if (!xs.length) return '';
+    const by = {}; xs.forEach(x => { const k = x.method || ''; by[k] = (by[k] || 0) + (Number(x.amount) || 0); });
+    return `<span class="paid">🧾 낸 금액 ${Object.entries(by).map(([k, v]) => `${U.money(v, cur())}${PAY_LABEL[k] ? ' ' + PAY_LABEL[k] : ''}`).join(' + ')}</span>`;
+  }
+  function tripToday() { const t = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10), s = S(); return s.startDate && s.endDate && t >= s.startDate && t <= s.endDate ? t : (s.startDate || t); }
   function expenseForm(x, prefix = 'e') {
     const split = x.split && x.split.length ? x.split : members().map(m => m.id);
     return `<div class="row"><input class="grow" type="text" id="${prefix}_title" placeholder="내용 (예: 유니버설 입장권)" value="${esc(x.title || '')}">
@@ -443,6 +453,7 @@
       <div class="row mt"><select class="grow" id="${prefix}_cat">${Object.keys(EXP_CATS).map(c => `<option ${c === (x.category || '기타') ? 'selected' : ''}>${c}</option>`).join('')}</select>
       <select class="grow" id="${prefix}_payer">${members().map(m => `<option value="${m.id}" ${m.id === (x.payer || meId()) ? 'selected' : ''}>${esc(m.name)} 결제</option>`).join('')}</select>
       <input class="grow" type="date" id="${prefix}_date" value="${esc(x.date || S().startDate || '')}"></div>
+      <div class="small muted mt">결제 방법</div><div class="chips" id="${prefix}_method">${PAY.map(([k, t]) => `<button class="chip ${(x.method || '') === k ? 'on' : ''}" data-action="pickMethod" data-v="${k}">${t}</button>`).join('')}</div>
       <div class="small muted mt">누가 나눠 내나요?</div><div class="chips" id="${prefix}_split">${members().map(m => `<button class="chip ${split.includes(m.id) ? 'on' : ''}" data-action="toggleChip" data-id="${m.id}">${esc(m.name)}</button>`).join('')}</div>
       <div class="row"><button class="btn pri" data-action="saveExp" data-id="${x.id || ''}" data-prefix="${prefix}" data-ref="${esc(x.ref || '')}">${x.id ? '저장' : '추가'}</button>
       ${x.id ? `<button class="btn bad" data-action="delExp" data-id="${x.id}">삭제</button><button class="btn" data-action="closeModal">취소</button>` : ''}</div>`;
@@ -595,10 +606,11 @@
         ${src.rating ? `<b>⭐${src.rating}</b>${src.ratingCount ? `<span class="muted">(${src.ratingCount})</span>` : ''}` : (food ? '<span class="muted">평점 없음</span>' : '')}
         ${src.price ? `<span class="price">💴 ${esc(src.price)}</span>` : ''}
 </div>
+      ${kind === 'cand' && food && paidTag(src) ? `<div class="small" style="margin-bottom:4px">${paidTag(src)}</div>` : ''}
       ${kind === 'cand' ? `<div class="small muted" style="margin-bottom:4px">${by ? esc(by.name) + ' 추천 · ' : ''}👍 ${up}${down ? ' 👎 ' + down : ''} · 점수 ${Planner.score(src, s)}${src.memo ? ' · ' + esc(src.memo) : ''}</div>` : ''}
       ${src.address ? `<div class="small muted" style="margin-bottom:6px">${esc(String(src.address).slice(0, 70))}</div>` : ''}
       <div style="display:flex;gap:6px;flex-wrap:wrap">${kind === 'res' ? (have ? '<span class="badge ok">후보에 담음</span>' : `<button class="btn sm pri" data-action="addFood" data-i="${i}">+ 후보</button>`) : ''}
-      <a class="btn sm" href="${U.gmapsLink(src)}" target="_blank" rel="noopener">구글맵</a></div></div>`;
+      ${kind === 'cand' && food ? `<button class="btn sm" data-action="payFood" data-id="${src.id}">🧾 결제 기록</button>` : ''}<a class="btn sm" href="${U.gmapsLink(src)}" target="_blank" rel="noopener">구글맵</a></div></div>`;
   }
 
   // ---------- 장소 추가 ----------
@@ -866,9 +878,19 @@
       const split = [...document.querySelectorAll(`#${pf}_split .chip.on`)].map(b => b.dataset.id);
       const id = d.id || U.id(8);
       const old = S().expenses[id] || {};
-      Store.set('expenses/' + id, { ...old, id, title, amount, category: $(`#${pf}_cat`).value, payer: $(`#${pf}_payer`).value, date: $(`#${pf}_date`).value, split: split.length === members().length ? [] : split, ref: d.ref || old.ref || '', createdAt: old.createdAt || Date.now() });
+      const method = document.querySelector(`#${pf}_method .chip.on`)?.dataset.v || '';
+      Store.set('expenses/' + id, { ...old, id, title, amount, method, category: $(`#${pf}_cat`).value, payer: $(`#${pf}_payer`).value, date: $(`#${pf}_date`).value, split: split.length === members().length ? [] : split, ref: d.ref || old.ref || '', createdAt: old.createdAt || Date.now() });
       toast('저장했어요');
       if (!$('#modalBack').hidden) closeModal(); else render();
+    },
+    pickMethod(d, el) { el.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); },
+    payFood(d) {
+      const p = S().places[d.id]; if (!p) return;
+      const xs = paidFor(p.id);
+      showModal(`<h2>🧾 ${esc(p.name)} 결제 기록</h2>
+        ${xs.length ? `<div class="list">${xs.map(x => `<div class="item"><div class="body"><div class="name">${U.money(x.amount, cur())} ${PAY_LABEL[x.method] || ''}</div><div class="meta">${esc(x.date || '')} · ${esc(mem(x.payer)?.name || '?')} 결제</div></div><button class="btn sm" data-action="editExp" data-id="${x.id}">편집</button></div>`).join('')}</div><h3>추가로 기록</h3>` : '<p class="hint">다녀온 뒤 실제로 낸 금액을 적어 두면 비용 탭 정산에도 들어가요.</p>'}
+        ${expenseForm({ title: p.name, category: '식비', date: tripToday(), ref: 'place:' + p.id, method: 'card' }, 'pf')}
+        <div class="actions"><button class="btn" data-action="closeModal">닫기</button></div>`);
     },
     editExp(d) { showModal(`<h2>비용 편집</h2>${expenseForm(S().expenses[d.id], 'x')}`); },
     delExp(d) {

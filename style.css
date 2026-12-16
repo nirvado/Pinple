@@ -157,3 +157,11 @@ body.panel-hidden .panel-toggle::before{content:'◀'}
 .rleg{font-size:11px;color:var(--sub);margin:2px 0 0 46px}
 .item .name.pick{cursor:pointer}.item .name.pick:hover{color:var(--pri);text-decoration:underline}.item.sel{border-color:#dc2626;box-shadow:0 0 0 2px #fecaca}
 .price{color:#b45309;font-weight:600;white-space:nowrap}
+.paid{color:#047857;font-weight:600}
+/* 구글 정보창: 비어 있는 머리줄을 없애고 닫기 버튼을 위에 겹치기 */
+.gm-style .gm-style-iw-c{padding-top:10px!important}
+.gm-style .gm-style-iw-ch{padding-top:0!important;min-height:0!important;height:0!important;overflow:visible}
+.gm-style .gm-style-iw-chr{position:absolute;top:0;right:0;z-index:2}
+.gm-style .gm-style-iw-chr button{width:32px!important;height:32px!important}
+.gm-style .gm-style-iw-chr button span{margin:6px!important;width:20px!important;height:20px!important}
+.gm-style .gm-style-iw-d{padding-right:28px}

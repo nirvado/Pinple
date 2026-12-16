@@ -137,22 +137,32 @@ const Planner = (() => {
   }
 
   // 그날 항공편: 도착편이면 공항에서 시작, 출발편이면 공항에서 끝
+  // 그 날의 입국·출국 항공편. 첫날은 도착 공항에서 시작, 마지막 날은 출발 공항에서 끝 (항공편 날짜가 안 맞거나 도착 시각이 비어 있어도)
   function flightsOn(st, date) {
+    if (!date) return { inF: null, outF: null };
     const fs = Object.values(st.flights || {}).filter(f => f.airport && f.airport.lat);
-    return {
-      inF: date ? fs.find(f => f.dir === 'in' && (f.arr || '').slice(0, 10) === date) : null,
-      outF: date ? fs.find(f => f.dir === 'out' && (f.dep || '').slice(0, 10) === date) : null
-    };
+    const ins = fs.filter(f => f.dir === 'in'), outs = fs.filter(f => f.dir === 'out');
+    const dayOf = f => (f.arr || f.dep || '').slice(0, 10);
+    let inF = ins.find(f => dayOf(f) === date) || null;
+    let outF = outs.find(f => (f.dep || '').slice(0, 10) === date) || null;
+    if (!inF && date === st.startDate && fs.length) { const f = ins[0] || outs[0]; inF = { ...f, dir: 'in', arr: '', dep: '', guess: true }; }
+    if (!outF && date === st.endDate && date !== st.startDate && fs.length) { const f = outs[0] || ins[0]; outF = { ...f, dir: 'out', dep: '', guess: true }; }
+    return { inF, outF };
   }
-  const hmOf = iso => U.parseHm((iso || '').slice(11, 16));
+  const hmOf = iso => (iso || '').length >= 16 ? U.parseHm(iso.slice(11, 16)) : null;
+  // 도착 시각: 도착 시각이 있으면 그 값, 없고 출발 시각만 같은 날이면 출발+2시간 30분으로 추정
+  const arrOf = (f, date) => { const a = hmOf(f.arr); if (a !== null) return a; const d = hmOf(f.dep); return d !== null && (f.dep || '').slice(0, 10) === date ? d + 150 : null; };
   function dayFrame(st, date, startTime) {
     const hotel = baseFor(st, date);
     const { inF, outF } = flightsOn(st, date);
-    const start = inF ? { ...inF.airport, name: '✈️ ' + inF.airport.name + ' 도착 (' + inF.no + ')', airport: true } : hotel;
-    const end = outF ? { ...outF.airport, name: '✈️ ' + outF.airport.name + ' 출발 (' + outF.no + ')', airport: true } : hotel;
+    const nm = (f, w) => '✈️ ' + f.airport.name + ' ' + w + (f.no ? ' (' + f.no + ')' : '');
+    const start = inF ? { ...inF.airport, name: nm(inF, '도착'), airport: true } : hotel;
+    const end = outF ? { ...outF.airport, name: nm(outF, '출발'), airport: true } : hotel;
     let t0 = U.parseHm(startTime || '09:30');
-    if (inF) t0 = Math.max(t0, hmOf(inF.arr) + 60); // 입국·짐 찾기 1시간
-    const limit = outF ? hmOf(outF.dep) - 150 : 21 * 60; // 출국 2시간 30분 전 공항 도착
+    const ia = inF ? arrOf(inF, date) : null;
+    if (ia !== null) t0 = Math.max(t0, ia + 60); // 입국·짐 찾기 1시간
+    const od = outF ? hmOf(outF.dep) : null;
+    const limit = od !== null ? od - 150 : 21 * 60; // 출국 2시간 30분 전 공항 도착
     return { hotel, start, end, t0, limit, inF, outF };
   }
   const fixedOf = (p, date) => p && p.booking && p.booking.date && p.booking.date === date && p.booking.time ? U.parseHm(p.booking.time) : null;
