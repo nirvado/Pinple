@@ -2,7 +2,7 @@
 (() => {
   const $ = s => document.querySelector(s);
   const esc = U.esc;
-  const ui = { rOpen: {},
+  const ui = { rOpen: {}, transit: {},
     tab: localStorage.getItem('tp_tab') || 'trip',
     q: {}, results: {}, busy: {},
     foodBase: null, foodRadius: 900, foodResults: [], foodFilter: 'all',
@@ -363,7 +363,7 @@
       const p = r.p;
       const fm = p && p.kind === 'food' ? FOOD.MAINS[p.foodMain] : null;
       const who = r.it.memberIds.length ? avatars(r.it.memberIds) : '<span class="small muted">모두</span>';
-      return `${r.travelKm > 0.05 ? `<div class="move">${U.travelLabel(r.travelKm)} <a class="small" target="_blank" rel="noopener" href="${U.legLink(r.from, p, r.travelKm)}">경로 보기</a></div>` : ''}
+      return `${r.travelKm > 0.05 ? legRow(r.from, p, r.travelKm, day.date, r.arrive - U.travelMin(r.travelKm)) : ''}
         <div class="item" style="margin:6px 0"><span class="time">${U.hm(r.arrive)}</span><div class="body">
           <div class="name">${r.it.meal ? `<span class="badge warn">${esc(r.it.meal)}</span> ` : ''}${r.fixed !== null && r.fixed !== undefined ? `<span class="badge ok">🎫 예약 ${U.hm(r.fixed)}</span> ` : ''}${p ? esc(p.name) : esc(r.it.free || '자유')}${r.late ? ' <span class="badge" style="background:#fee2e2;color:#991b1b">예약 시간보다 늦어요</span>' : ''}</div>
           <div class="meta">${fm ? fm.icon + ' ' + fm.label + (p.foodSub ? '·' + esc(p.foodSub) : '') + (p.price ? ' · 💴 ' + esc(p.price) : '') + ' · ' : ''}~${U.hm(r.leave)} (${r.leave - r.arrive}분) · ${who} ${r.it.note ? '· ' + esc(r.it.note) : ''}</div>
@@ -375,7 +375,7 @@
             ${p ? `<button class="btn sm" data-action="itemCost" data-i="${r.i}">💰</button>${placeLinks(p)}` : ''}
             <button class="btn sm bad" data-action="itemDel" data-i="${r.i}">✕</button></div></div></div>`;
     }).join('')}
-      ${sch.back > 0.05 ? `<div class="move">${U.travelLabel(sch.back)} <a class="small" target="_blank" rel="noopener" href="${U.legLink(sch.backFrom, sch.endPt, sch.back)}">경로 보기</a></div>` : ''}
+      ${sch.back > 0.05 ? legRow(sch.backFrom, sch.endPt, sch.back, day.date, sch.end - U.travelMin(sch.back)) : ''}
       <div class="row"><span class="time">${U.hm(sch.end)}</span><b>${sch.outF ? '✈️ ' + esc(sch.outF.airport?.name || '공항') + ' 도착' + ((sch.outF.dep || '').length >= 16 || sch.outF.no ? ' (출발 ' + esc([(sch.outF.dep || '').slice(11, 16), sch.outF.no || ''].filter(Boolean).join(' ')) + ')' : '') : '🏨 숙소 도착'}</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div>
       ${sch.tooLate ? `<div class="card" style="background:#fef2f2;margin-top:8px">⚠️ 공항에 ${U.hm(sch.limit)}까지 가야 하는데 늦어요. 장소를 빼거나 다른 날로 옮겨 주세요.</div>` : ''}
     </div>
@@ -383,6 +383,23 @@
       <a class="btn" target="_blank" rel="noopener" href="${U.gmapsDirLink(dayPts)}">구글맵 길찾기</a></div>
     <div class="row mt"><button class="btn" data-action="shareText">📋 일정 텍스트 복사 (카톡 붙여넣기용)</button>
       <button class="btn bad" data-action="askClearPlan">🗑️ 일정 비우기</button></div>`;
+  }
+  // 구간 이동: 앱 추정 + 구글 교통편(누르면 불러오기) + 구글맵 링크
+  const tKey = (a, b) => [a.lat, a.lng, b.lat, b.lng].map(v => (+v).toFixed(5)).join(',');
+  function legRow(a, b, km, date, depMin) {
+    if (!a || !b) return '';
+    const k = tKey(a, b), tr = ui.transit[k];
+    const walk = U.leg(km).mode === 'walk';
+    return `<div class="move">${U.travelLabel(km)} <a class="small" target="_blank" rel="noopener" href="${U.legLink(a, b, km)}">경로 보기</a>
+      ${walk || MapView.kind !== 'google' ? '' : `<button class="btn sm ghost" data-action="gTransit" data-k="${k}" data-a="${a.lat},${a.lng}" data-b="${b.lat},${b.lng}" data-when="${esc(date || '')}|${depMin || 0}">${tr && tr.open ? '▾ 구글 교통편 닫기' : '🚇 구글 교통편'}</button>`}
+      ${tr && tr.open ? transitBox(tr) : ''}</div>`;
+  }
+  // 구글 지도 길찾기(대중교통)를 앱 안에 띄움. 일본은 Routes API로 대중교통을 안 주므로 Maps Embed API 사용
+  function transitBox(tr) {
+    const key = (window.TRIP_CONFIG || {}).googleMapsApiKey;
+    const src = `https://www.google.com/maps/embed/v1/directions?key=${encodeURIComponent(key)}&origin=${tr.a}&destination=${tr.b}&mode=transit&language=ko`;
+    return `<div class="gtr"><iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen src="${esc(src)}"></iframe>
+      <div class="small muted">지도 왼쪽 위 상자에서 노선·소요시간을 보고, "옵션 더보기"를 누르면 다른 경로와 시간대도 볼 수 있어요.</div></div>`;
   }
   function planEdit(fn) {
     const plan = JSON.parse(JSON.stringify(currentPlan()));
@@ -883,6 +900,11 @@
       Store.set('expenses/' + id, { ...old, id, title, amount, method, category: $(`#${pf}_cat`).value, payer: $(`#${pf}_payer`).value, date: $(`#${pf}_date`).value, split: split.length === members().length ? [] : split, ref: d.ref || old.ref || '', createdAt: old.createdAt || Date.now() });
       toast('저장했어요');
       if (!$('#modalBack').hidden) closeModal(); else render();
+    },
+    gTransit(d) {
+      const cur = ui.transit[d.k];
+      ui.transit[d.k] = cur ? { ...cur, open: !cur.open } : { open: true, a: d.a, b: d.b };
+      render();
     },
     askClearPlan() {
       const plan = currentPlan(); if (!plan) return;
