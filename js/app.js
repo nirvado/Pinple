@@ -355,7 +355,7 @@
     <div class="day-tabs">${plan.days.map((d, i) => `<button class="chip ${i === di ? 'on' : ''}" style="${i === di ? `background:${DAY_COLORS[i % 8]};border-color:${DAY_COLORS[i % 8]}` : ''}" data-action="day" data-i="${i}">${U.dayLabel(d.date, i)}</button>`).join('')}</div>
     ${mf !== 'all' && mem(mf) && !presentOn(mem(mf), day.date) ? `<div class="card" style="background:#fef2f2">${esc(mem(mf).name)}님은 이 날 여행에 없어요.</div>` : ''}
     ${absent.length && mf === 'all' ? `<div class="small muted">이 날 없는 사람: ${absent.map(m => esc(m.name)).join(', ')}</div>` : ''}
-    <div class="card tl">
+    ${!day.items.length ? `<div class="card empty">이 날은 비어 있어요.<br><span class="small muted">아래 + 장소 추가로 넣거나, 추천 루트에서 새로 만들어 보세요.</span></div>` : `<div class="card tl">
       <div class="row"><span class="time">${U.hm(sch.t0)}</span><b class="grow">${sch.start?.airport ? '' : '🏨 '}${esc(sch.start?.name || '출발')}</b>
         <input type="time" class="btn sm" style="width:110px" data-daystart="${di}" value="${esc(day.startTime || plan.startTime || '09:30')}"></div>
       ${sch.rows.map(r => {
@@ -378,7 +378,7 @@
       ${sch.back > 0.05 ? legRow(sch.backFrom, sch.endPt, sch.back, day.date, sch.end - U.travelMin(sch.back)) : ''}
       <div class="row"><span class="time">${U.hm(sch.end)}</span><b>${sch.outF ? '✈️ ' + esc(sch.outF.airport?.name || '공항') + ' 도착' + ((sch.outF.dep || '').length >= 16 || sch.outF.no ? ' (출발 ' + esc([(sch.outF.dep || '').slice(11, 16), sch.outF.no || ''].filter(Boolean).join(' ')) + ')' : '') : '🏨 숙소 도착'}</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div>
       ${sch.tooLate ? `<div class="card" style="background:#fef2f2;margin-top:8px">⚠️ 공항에 ${U.hm(sch.limit)}까지 가야 하는데 늦어요. 장소를 빼거나 다른 날로 옮겨 주세요.</div>` : ''}
-    </div>
+    </div>`}
     <div class="row"><button class="btn" data-action="itemAdd">+ 장소 추가</button><button class="btn" data-action="reoptimize">🔀 이 날 순서 최적화</button>
       <a class="btn" target="_blank" rel="noopener" href="${U.gmapsDirLink(dayPts)}">구글맵 길찾기</a></div>
     <div class="row mt"><button class="btn" data-action="shareText">📋 일정 텍스트 복사 (카톡 붙여넣기용)</button>
@@ -519,6 +519,7 @@
           plan.days.forEach((d, i) => {
             if (ui.tab === 'plan' && i !== ui.dayIdx) return;
             const sch = Planner.schedule(s, plan, d, i);
+            if (!d.items.length) return;
             const pts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
             lines.push({ points: pts, color: DAY_COLORS[i % 8] });
             let n = 0;
