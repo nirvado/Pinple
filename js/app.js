@@ -114,6 +114,14 @@
       <div class="small muted">출발 ${esc((f.dep || '').replace('T', ' '))} · 도착 ${esc((f.arr || '').replace('T', ' '))}${f.airport?.lat ? '' : ' · ⚠️ 공항 위치 없음'}${f.confirmation ? ' · 예약 ' + esc(f.confirmation) : ''}</div></div>
       <button class="btn sm" data-action="editFlight" data-id="${f.id}">편집</button></div>`).join('');
   }
+  // 메모 버튼 마우스오버 미리보기 (data-tip → CSS 말풍선)
+  const memoTip = (p, kind) => {
+    const lines = [];
+    if (p.memo) lines.push('📝 ' + p.memo); else lines.push('메모 없음 · 눌러서 추가');
+    if (kind === 'spot') lines.push('⏱ 머무는 시간 ' + (p.durationMin || 90) + '분');
+    if (p.booking && p.booking.date) lines.push('🎫 예약 ' + p.booking.date + (p.booking.time ? ' ' + p.booking.time : ''));
+    return `data-tip="${esc(lines.join('\n'))}"`;
+  };
   const bookingBadge = p => p.booking && p.booking.date ? `<span class="badge ok">🎫 예약 ${esc(p.booking.date.slice(5).replace('-', '/'))} ${esc(p.booking.time || '')}</span>` : '';
 
   // ---------- 탭 2: 숙소 ----------
@@ -230,7 +238,7 @@
       <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) + ' 추천' : ''} ${p.rating ? '⭐' + p.rating + (p.ratingCount ? ` <span class="muted">(${p.ratingCount})</span>` : '') : ''}${priceTag(p)} ${tbBox(p)} ${p.memo ? '· ' + esc(p.memo) : ''}${paidTag(p) ? '<br>' + paidTag(p) : ''}</div>
       <div class="tools"><select class="btn sm" data-catfor="${p.id}">${Object.entries(FOOD.MAINS).map(([k, m]) => `<option value="${k}" ${k === p.foodMain ? 'selected' : ''}>${m.icon} ${m.label}</option>`).join('')}</select>
       <select class="btn sm" data-subfor="${p.id}"><option value="">세부 종류 없음</option>${FOOD.subsOf(p.foodMain).map(s => `<option ${s === p.foodSub ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
-      ${placeLinks(p)}<button class="btn sm" data-action="payFood" data-id="${p.id}">🧾 결제 기록</button><button class="btn sm" data-action="editPlace" data-id="${p.id}">메모</button><button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>
+      ${placeLinks(p)}<button class="btn sm" data-action="payFood" data-id="${p.id}">🧾 결제 기록</button><button class="btn sm tip" data-action="editPlace" data-id="${p.id}" ${memoTip(p, 'food')}>${p.memo ? '📝 ' : ''}메모</button><button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>
       ${voteBox(p)}</div>`;
   }
 
@@ -257,7 +265,7 @@
       return `<div class="item ${ui.focus?.key === 'p:' + p.id ? 'sel' : ''}"><div class="body"><div class="name pick" data-action="foodShow" data-src="cand" data-id="${p.id}">📍 ${p.mustGo ? '⭐ ' : ''}${esc(p.name)} ${bookingBadge(p)}</div>
         <div class="meta">${by ? dot(by, true) + ' ' + esc(by.name) : ''} · 머무는 시간 ${p.durationMin || 90}분 ${p.memo ? '· ' + esc(p.memo) : ''}</div>
         <div class="tools"><button class="btn sm ${p.mustGo ? 'on' : ''}" data-action="must" data-id="${p.id}">⭐ 꼭 가기</button>
-        <button class="btn sm" data-action="editPlace" data-id="${p.id}">메모·시간</button>${placeLinks(p)}
+        <button class="btn sm tip" data-action="editPlace" data-id="${p.id}" ${memoTip(p, 'spot')}>${p.memo ? '📝 ' : ''}메모·시간</button>${placeLinks(p)}
         <button class="btn sm bad" data-action="delPlace" data-id="${p.id}">삭제</button></div></div>${voteBox(p)}</div>`;
   }
 
