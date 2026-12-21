@@ -143,6 +143,9 @@
     showModal(`<h2>${esc(h.name)}</h2><p class="hint">${esc(h.address || '')}</p>
       <div class="row"><div class="grow"><label class="f">체크인</label><input type="date" id="h_in" value="${esc(h.checkIn || s.startDate || '')}"></div>
       <div class="grow"><label class="f">체크아웃</label><input type="date" id="h_out" value="${esc(h.checkOut || s.endDate || '')}"></div></div>
+      <div class="row"><div class="grow"><label class="f">체크인 시각</label><input type="time" id="h_cit" value="${esc(h.checkInTime || '15:00')}"></div>
+      <div class="grow"><label class="f">체크아웃 시각</label><input type="time" id="h_cot" value="${esc(h.checkOutTime || '11:00')}"></div></div>
+      <label class="f">이전 호텔에서 옮겨 오는 날의 동선</label><select id="h_mo"><option value="drop" ${h.moveOpt !== 'stay' ? 'selected' : ''}>🧳 체크아웃 후 이 호텔에 먼저 짐 맡기고 바로 일정</option><option value="stay" ${h.moveOpt === 'stay' ? 'selected' : ''}>🚶 이전 호텔에 짐 맡기고 다니다가 체크인 시각에 이동</option></select>
       <label class="f">숙박비 합계 (${cur()}) — 비용 탭에 자동으로 들어가요</label><input type="number" id="h_price" inputmode="decimal" value="${esc(h.price || '')}">
       <label class="f">결제한 사람</label><select id="h_payer">${members().map(m => `<option value="${m.id}" ${m.id === (h.payer || meId()) ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
       <label class="f">메모 (예약번호, 조식 포함 등)</label><input type="text" id="h_memo" value="${esc(h.memo || '')}">
@@ -275,6 +278,18 @@
   }
 
   // ---------- 탭 5: 추천 루트 ----------
+  // 숙소 옮기는 날: 짐 맡기기 / 체크인 이동 옵션 선택
+  function moveDayCard(date, ctx) {
+    if (!date) return '';
+    const fr = Planner.dayFrame(S(), date, '09:30');
+    if (!fr.moveDay || !fr.moveTo || fr.outF) return '';
+    const h = fr.moveTo, from = fr.moveFrom;
+    return `<div class="card"><b>🧳 숙소 이동일 (${esc(from.name)} → ${esc(h.name)})</b>
+      <label class="f">동선</label><select id="mv_opt_${ctx}_${h.id}"><option value="drop" ${fr.moveOpt !== 'stay' ? 'selected' : ''}>체크아웃(${esc(from.checkOutTime || '11:00')}) 후 ${esc(h.name)}에 먼저 짐 맡기고 바로 일정</option><option value="stay" ${fr.moveOpt === 'stay' ? 'selected' : ''}>${esc(from.name)}에 짐 맡기고 다니다가 체크인 시각에 이동</option></select>
+      <label class="f">${esc(h.name)} 체크인 시각</label><input type="time" id="mv_cit_${ctx}_${h.id}" value="${esc(h.checkInTime || '15:00')}">
+      <button class="btn pri wide mt" data-action="moveOptApply" data-hid="${h.id}" data-date="${esc(date)}" data-ctx="${ctx}">이 옵션으로 이 날 다시 짜기</button></div>`;
+  }
+
   // ---------- 일별 일정 만들기 / 합치기 ----------
   function pickedPieces(s) {
     const by = {};
@@ -301,6 +316,7 @@
       ${ready ? '' : '<p class="hint">먼저 <a href="#" data-action="tab" data-tab="wish">가고 싶은 곳</a>을 넣어 주세요.</p>'}
     </div>
     ${ui.pieceView && s.dayPlans[ui.pieceView] ? `<div class="card"><span class="small">지도에 선택한 날만 보여요.</span> <button class="btn sm" data-action="dayPieceView" data-id="${ui.pieceView}">🗺️ 모든 날 함께 보기</button></div>` : ''}
+    ${ds.map(d => moveDayCard(d, 'day')).join('').replace(/id="mv_(opt|cit)_day"/g, (m0, k) => m0)}
     ${ds.map((d, i) => {
       const list = all.filter(p => p.date === d).sort((a, b) => b.createdAt - a.createdAt);
       if (!list.length) return '';
@@ -411,7 +427,7 @@
     const mf = ui.memberFilter;
     const visible = r => mf === 'all' || !r.it.memberIds.length || r.it.memberIds.includes(mf);
     const absent = members().filter(m => !presentOn(m, day.date));
-    const dayPts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
+    const dayPts = [sch.start, ...sch.rows.filter(r => r.pos).map(r => r.pos), sch.endPt].filter(Boolean);
     return `<div class="row"><h2 class="grow">🗓️ ${fin ? '확정 일정' : '일정 (후보)'}</h2>
       <select class="btn sm" id="planSel">${plans.map(p => `<option value="${p.id}" ${p.id === plan.id ? 'selected' : ''}>${p.id === s.finalPlanId ? '✅ ' : ''}${esc(p.name)}</option>`).join('')}</select></div>
     ${fin ? '' : `<p class="hint">후보 일정이에요. 고친 뒤 ${isOwner() ? '<a href="#" data-action="finalize" data-id="' + plan.id + '">이 일정으로 확정</a>하세요.' : '만든 사람이 확정해요.'}</p>`}
@@ -420,6 +436,7 @@
     <div class="day-tabs">${plan.days.map((d, i) => `<button class="chip ${i === di ? 'on' : ''}" style="${i === di ? `background:${DAY_COLORS[i % 8]};border-color:${DAY_COLORS[i % 8]}` : ''}" data-action="day" data-i="${i}">${U.dayLabel(d.date, i)}</button>`).join('')}</div>
     ${mf !== 'all' && mem(mf) && !presentOn(mem(mf), day.date) ? `<div class="card" style="background:#fef2f2">${esc(mem(mf).name)}님은 이 날 여행에 없어요.</div>` : ''}
     ${absent.length && mf === 'all' ? `<div class="small muted">이 날 없는 사람: ${absent.map(m => esc(m.name)).join(', ')}</div>` : ''}
+    ${moveDayCard(day.date, 'plan')}
     ${!day.items.length ? `<div class="card empty">이 날은 비어 있어요.<br><span class="small muted">아래 + 장소 추가로 넣거나, 추천 루트에서 새로 만들어 보세요.</span></div>` : `<div class="card tl">
       <div class="row"><span class="time">${U.hm(sch.t0)}</span><b class="grow">${sch.start?.airport ? '' : '🏨 '}${esc(sch.start?.name || '출발')}</b>
         <input type="time" class="btn sm" style="width:110px" data-daystart="${di}" value="${esc(day.startTime || plan.startTime || '09:30')}"></div>
@@ -428,7 +445,7 @@
       const p = r.p;
       const fm = p && p.kind === 'food' ? FOOD.MAINS[p.foodMain] : null;
       const who = r.it.memberIds.length ? avatars(r.it.memberIds) : '<span class="small muted">모두</span>';
-      return `${r.travelKm > 0.05 ? legRow(r.from, p, r.travelKm, day.date, r.arrive - U.travelMin(r.travelKm)) : ''}
+      return `${r.travelKm > 0.05 ? legRow(r.from, r.pos || p, r.travelKm, day.date, r.arrive - U.travelMin(r.travelKm)) : ''}
         <div class="item" style="margin:6px 0"><span class="time">${U.hm(r.arrive)}</span><div class="body">
           <div class="name">${r.it.meal ? `<span class="badge warn">${esc(r.it.meal)}</span> ` : ''}${r.fixed !== null && r.fixed !== undefined ? `<span class="badge ok">🎫 예약 ${U.hm(r.fixed)}</span> ` : ''}${p ? esc(p.name) : esc(r.it.free || '자유')}${r.late ? ' <span class="badge" style="background:#fee2e2;color:#991b1b">예약 시간보다 늦어요</span>' : ''}</div>
           <div class="meta">${fm ? fm.icon + ' ' + fm.label + (p.foodSub ? '·' + esc(p.foodSub) : '') + (p.price ? ' · 💴 ' + esc(p.price) : '') + ' · ' : ''}~${U.hm(r.leave)} (${r.leave - r.arrive}분) · ${who} ${r.it.note ? '· ' + esc(r.it.note) : ''}</div>
@@ -588,7 +605,7 @@
             const pc = vp && vp.date === date ? vp : picks[date];
             if (!pc || !pc.items.length) return;
             const sch = Planner.schedule(s, { startTime: pc.startTime }, pc, i);
-            const pts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
+            const pts = [sch.start, ...sch.rows.filter(r => r.pos).map(r => r.pos), sch.endPt].filter(Boolean);
             lines.push({ points: pts, color: DAY_COLORS[i % 8], tag: U.dayLabel(date, i) });
             let n = 0;
             sch.rows.forEach(r => {
@@ -604,7 +621,7 @@
             if (ui.tab === 'plan' && i !== ui.dayIdx) return;
             const sch = Planner.schedule(s, plan, d, i);
             if (!d.items.length) return;
-            const pts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
+            const pts = [sch.start, ...sch.rows.filter(r => r.pos).map(r => r.pos), sch.endPt].filter(Boolean);
             lines.push({ points: pts, color: DAY_COLORS[i % 8], ...(ui.tab === 'route' ? { tag: U.dayLabel(d.date, i) } : {}) });
             let n = 0;
             sch.rows.forEach(r => {
@@ -815,6 +832,7 @@
     saveHotel(d) {
       const h = { ...ui.editingHotel };
       h.checkIn = $('#h_in').value; h.checkOut = $('#h_out').value;
+      h.checkInTime = $('#h_cit').value || '15:00'; h.checkOutTime = $('#h_cot').value || '11:00'; h.moveOpt = $('#h_mo').value || 'drop';
       h.price = Number($('#h_price').value) || 0; h.memo = $('#h_memo').value.trim(); h.payer = $('#h_payer').value;
       if (h.checkIn && h.checkOut && h.checkOut < h.checkIn) return toast('체크아웃이 체크인보다 빨라요');
       const up = { ['hotels/' + h.id]: h };
@@ -953,6 +971,26 @@
       ui.planId = id; ui.routeMode = 'all';
       toast('일별 일정을 합쳐 전체 일정 안을 만들었어요');
     },
+    moveOptApply(d) {
+      const opt = $(`#mv_opt_${d.ctx}_${d.hid}`).value, cit = $(`#mv_cit_${d.ctx}_${d.hid}`).value || '15:00';
+      Store.patch({ [`hotels/${d.hid}/moveOpt`]: opt, [`hotels/${d.hid}/checkInTime`]: cit });
+      const s = S();
+      if (d.ctx === 'plan') {
+        const plan = currentPlan(), di = plan.days.findIndex(x => x.date === d.date);
+        if (di < 0) return;
+        planEdit(p => { p.days[di].items = Planner.generateDay(S(), p, di, Planner.STRATEGIES[p.strategy] ? p.strategy : 'votes', { startTime: p.days[di].startTime || p.startTime }); });
+      } else {
+        const ds = Planner.days(s), di = ds.indexOf(d.date);
+        if (di < 0) return;
+        const picks = pickedPieces(S()), t = ui.startTime || '09:30';
+        const stub = { startTime: t, days: ds.map((x, i) => ({ date: x, items: i !== di && x && picks[x] ? picks[x].items : [] })) };
+        const items = Planner.generateDay(S(), stub, di, 'votes', { startTime: t });
+        const id = U.id(8);
+        ui.pieceView = id;
+        Store.patch({ ['dayPlans/' + id]: { id, date: d.date, strategy: 'votes', startTime: t, items, createdAt: Date.now(), createdBy: meId(), picked: true }, ...Object.fromEntries(Object.values(S().dayPlans).filter(x => x.date === d.date && x.picked).map(x => [`dayPlans/${x.id}/picked`, false])) });
+      }
+      toast(opt === 'stay' ? '짐 맡기고 다니다가 체크인 시각에 이동하도록 다시 짰어요' : '새 숙소에 먼저 짐 맡기고 바로 일정이 이어지도록 다시 짰어요');
+    },
     dayRecommend() {
       const plan = currentPlan(), day = plan.days[ui.dayIdx];
       const n = day.items.filter(it => it.placeId).length;
@@ -979,6 +1017,7 @@
       toast('이 날 추천 루트를 새로 만들었어요');
     },
     reoptimize() {
+      if (currentPlan().days[ui.dayIdx].items.some(it => it.hotelStop)) return toast('숙소 이동일은 순서 최적화 대신 "이 날 추천 루트"를 다시 눌러 주세요');
       planEdit(p => {
         const day = p.days[ui.dayIdx];
         const fr = Planner.dayFrame(S(), day.date, day.startTime || p.startTime);
