@@ -60,11 +60,12 @@ const MapView = (() => {
       popup(pos, html) { pop.setLatLng([pos.lat, pos.lng]).setContent(html).openOn(map); },
       closePopup() { map.closePopup(); },
       setCenter(c, z = 13) { map.setView([c.lat, c.lng], z); },
-      draw({ markers = [], lines = [] }) {
+      draw({ markers = [], lines = [], tags = [] }) {
         layer.clearLayers();
         lines.forEach(l => {
           if (l.points.length > 1) L.polyline(l.points.map(p => [p.lat, p.lng]), { color: l.color || '#2563eb', weight: 4, opacity: .75, dashArray: l.dash ? '6 8' : null }).addTo(layer);
         });
+        tags.forEach(t => L.marker([t.lat, t.lng], { interactive: false, zIndexOffset: 500, icon: L.divIcon({ className: '', iconSize: null, html: `<div class="daytag" style="background:${t.color || '#2563eb'}">${U.esc(t.text)}</div>` }) }).addTo(layer));
         markers.forEach(m => {
           const icon = L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 28], popupAnchor: [0, -26], html: `<div class="pin" style="background:${m.color || '#2563eb'}"><span>${U.esc(m.label || '')}</span></div>` });
           const mk = L.marker([m.lat, m.lng], { icon, zIndexOffset: m.z || 0 }).addTo(layer);
@@ -128,7 +129,7 @@ const MapView = (() => {
       popup(pos, html) { info.setContent(html); info.setPosition(pos); info.open({ map }); },
       closePopup() { info.close(); },
       setCenter(c, z = 13) { map.setCenter(c); map.setZoom(z); },
-      draw({ markers = [], lines = [] }) {
+      draw({ markers = [], lines = [], tags = [] }) {
         objs.forEach(o => o.setMap(null));
         objs = [];
         lines.forEach(l => {
@@ -137,6 +138,11 @@ const MapView = (() => {
             map, path: l.points, strokeColor: l.color || '#2563eb', strokeOpacity: l.dash ? 0 : .8, strokeWeight: 4,
             icons: l.dash ? [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 1, scale: 3 }, offset: '0', repeat: '14px' }] : []
           }));
+        });
+        tags.forEach(t => {
+          const w = Math.max(60, t.text.length * 12 + 16), esc = t.text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="26"><rect x="1" y="1" width="${w - 2}" height="22" rx="11" fill="${t.color || '#2563eb'}" stroke="#fff" stroke-width="2"/><text x="${w / 2}" y="16" font-size="12" font-weight="700" fill="#fff" text-anchor="middle" font-family="sans-serif">${esc}</text></svg>`;
+          objs.push(new google.maps.Marker({ map, position: { lat: t.lat, lng: t.lng }, clickable: false, zIndex: 900, icon: { url: 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, 26), anchor: new google.maps.Point(w / 2, 13) } }));
         });
         markers.forEach(m => {
           const mk = new google.maps.Marker({
