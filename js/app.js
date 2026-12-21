@@ -288,6 +288,11 @@
       ${ready ? '' : '<p class="hint">먼저 <a href="#" data-action="tab" data-tab="wish">가고 싶은 곳</a>을 넣어 주세요.</p>'}
       ${!s.startDate ? '<p class="hint">⚠️ 여행 날짜가 없어서 3일 일정으로 만들어요.</p>' : ''}
     </div>
+    ${plans.length ? `<div class="card"><b>✨ 날짜별로 추천받기</b>
+      <p class="hint">일정이 길면 하루씩 만들 수 있어요. 안과 날짜를 고르면 그 날만 새로 짜요.</p>
+      <div class="row"><div class="grow"><label class="f">안</label><select id="dr_plan">${plans.map(p => `<option value="${p.id}" ${p.id === (ui.planId || plans[0].id) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+      <div class="grow"><label class="f">날짜</label><select id="dr_day">${plans[0].days.map((d, i) => `<option value="${i}">${U.dayLabel(d.date, i)}</option>`).join('')}</select></div></div>
+      <button class="btn pri wide mt" data-action="dayRecommendPick">✨ 이 날 추천 루트 만들기</button></div>` : '<p class="hint">3가지 안을 만들면 날짜별로 하루씩 다시 추천받을 수도 있어요.</p>'}
     ${plans.map(p => {
       const st = Planner.stats(s, p);
       const vs = Object.keys(p.votes || {});
@@ -841,6 +846,12 @@
         <div class="row"><div class="grow"><label class="f">장소 수</label><select id="dr_n"><option value="0">스타일 기본</option>${[1, 2, 3, 4, 5, 6].map(x => `<option value="${x}">${x}곳</option>`).join('')}</select></div>
         <div class="grow"><label class="f">출발 시각</label><input type="time" id="dr_t" value="${esc(day.startTime || plan.startTime || '09:30')}"></div></div>
         <div class="tools mt"><button class="btn pri" data-action="dayRecommendGo">만들기</button><button class="btn" data-action="closeModal">취소</button></div>`);
+    },
+    dayRecommendPick() {
+      const id = $('#dr_plan').value, di = +$('#dr_day').value;
+      if (!S().plans[id]) return;
+      ui.planId = id; ui.dayIdx = di;
+      A.dayRecommend();
     },
     dayRecommendGo() {
       const k = $('#dr_k').value, pace = +$('#dr_n').value || 0, t = $('#dr_t').value || '09:30', di = ui.dayIdx;
