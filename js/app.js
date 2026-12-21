@@ -311,7 +311,7 @@
           return `<div class="rday ${on ? 'open' : ''}" style="border-left-color:${DAY_COLORS[i % 8]}"><div class="row"><b class="grow">${esc(Planner.STRATEGIES[p.strategy]?.name || '추천')} ${on ? '<span class="badge ok">✅ 합치기에 사용</span>' : ''}</b>
             <span class="small muted">🚶 ${sch.km.toFixed(1)}km</span></div>
             <div class="small">${p.items.map(nm).join(' → ') || '<span class="muted">비어 있음</span>'}</div>
-            <div class="tools">${on ? '' : `<button class="btn sm pri" data-action="dayPiecePick" data-id="${p.id}">✅ 이 안 쓰기</button>`}<button class="btn sm bad" data-action="dayPieceDel" data-id="${p.id}">삭제</button></div></div>`;
+            <div class="tools"><button class="btn sm ${ui.pieceView === p.id ? 'on' : ''}" data-action="dayPieceView" data-id="${p.id}">🗺️ 지도에서 경로 보기</button>${on ? '' : `<button class="btn sm pri" data-action="dayPiecePick" data-id="${p.id}">✅ 이 안 쓰기</button>`}<button class="btn sm bad" data-action="dayPieceDel" data-id="${p.id}">삭제</button></div></div>`;
         }).join('')}</div>`;
     }).join('')}
     <div class="card"><b>🧩 일정 합치기</b>
@@ -579,7 +579,25 @@
       case 'route': case 'plan': {
         const plan = currentPlan();
         hs.forEach(h => markers.push(hotelMk(h)));
-        if (plan) {
+        if (ui.tab === 'route' && ui.routeMode === 'day') {
+          const ds = Planner.days(s), picks = pickedPieces(s);
+          const vp = s.dayPlans[ui.pieceView];
+          ds.forEach((date, i) => {
+            const pc = vp && vp.date === date ? vp : picks[date];
+            if (!pc || !pc.items.length) return;
+            const sch = Planner.schedule(s, { startTime: pc.startTime }, pc, i);
+            const pts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
+            lines.push({ points: pts, color: DAY_COLORS[i % 8] });
+            let n = 0;
+            sch.rows.forEach(r => {
+              if (!r.p) return;
+              n++;
+              markers.push({ lat: r.p.lat, lng: r.p.lng, label: String(n), color: r.p.kind === 'food' ? '#ea580c' : DAY_COLORS[i % 8], title: `${U.dayLabel(date, i)} ${U.hm(r.arrive)} ${r.p.name}`, sub: r.it.meal || '', place: r.p, z: 30 });
+              fit.push(r.p);
+            });
+            if (sch.start) fit.push(sch.start); if (sch.endPt) fit.push(sch.endPt);
+          });
+        } else if (plan) {
           plan.days.forEach((d, i) => {
             if (ui.tab === 'plan' && i !== ui.dayIdx) return;
             const sch = Planner.schedule(s, plan, d, i);
@@ -896,6 +914,7 @@
       Store.patch(up);
       toast('이 날 추천 루트를 만들었어요');
     },
+    dayPieceView(d) { ui.pieceView = ui.pieceView === d.id ? null : d.id; render(); },
     dayPiecePick(d) {
       const s = S(), p = s.dayPlans[d.id], up = {};
       Object.values(s.dayPlans).forEach(x => { if (x.date === p.date) up[`dayPlans/${x.id}/picked`] = x.id === p.id; });
