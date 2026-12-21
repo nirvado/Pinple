@@ -300,6 +300,7 @@
       <button class="btn pri wide mt" data-action="dayPieceMake" ${ready ? '' : 'disabled'}>✨ 이 날 추천 루트 만들기</button>
       ${ready ? '' : '<p class="hint">먼저 <a href="#" data-action="tab" data-tab="wish">가고 싶은 곳</a>을 넣어 주세요.</p>'}
     </div>
+    ${ui.pieceView && s.dayPlans[ui.pieceView] ? `<div class="card"><span class="small">지도에 선택한 날만 보여요.</span> <button class="btn sm" data-action="dayPieceView" data-id="${ui.pieceView}">🗺️ 모든 날 함께 보기</button></div>` : ''}
     ${ds.map((d, i) => {
       const list = all.filter(p => p.date === d).sort((a, b) => b.createdAt - a.createdAt);
       if (!list.length) return '';
@@ -583,11 +584,12 @@
           const ds = Planner.days(s), picks = pickedPieces(s);
           const vp = s.dayPlans[ui.pieceView];
           ds.forEach((date, i) => {
+            if (vp && vp.date !== date) return; // 경로 보기를 누른 안만 표시
             const pc = vp && vp.date === date ? vp : picks[date];
             if (!pc || !pc.items.length) return;
             const sch = Planner.schedule(s, { startTime: pc.startTime }, pc, i);
             const pts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
-            lines.push({ points: pts, color: DAY_COLORS[i % 8] });
+            lines.push({ points: pts, color: DAY_COLORS[i % 8], tag: U.dayLabel(date, i) });
             let n = 0;
             sch.rows.forEach(r => {
               if (!r.p) return;
@@ -603,7 +605,7 @@
             const sch = Planner.schedule(s, plan, d, i);
             if (!d.items.length) return;
             const pts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
-            lines.push({ points: pts, color: DAY_COLORS[i % 8] });
+            lines.push({ points: pts, color: DAY_COLORS[i % 8], ...(ui.tab === 'route' ? { tag: U.dayLabel(d.date, i) } : {}) });
             let n = 0;
             sch.rows.forEach(r => {
               if (!r.p) return;
@@ -623,7 +625,16 @@
         hs.forEach(h => { markers.push(hotelMk(h)); fit.push(h); });
         break;
     }
-    MapView.draw({ markers, lines });
+    // 날짜 말풍선: 각 날 경로의 길이 기준 중간 지점에 표시
+    const tags = lines.filter(l => l.tag && l.points.length > 1).map(l => {
+      const d = [0];
+      for (let k = 1; k < l.points.length; k++) d.push(d[k - 1] + U.dist(l.points[k - 1], l.points[k]));
+      const half = d[d.length - 1] / 2;
+      let k = 1; while (k < d.length - 1 && d[k] < half) k++;
+      const a = l.points[k - 1], b = l.points[k], seg = d[k] - d[k - 1] || 1, f = Math.min(1, Math.max(0, (half - d[k - 1]) / seg));
+      return { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f, text: l.tag, color: l.color };
+    });
+    MapView.draw({ markers, lines, tags });
     const key = ui.tab + '|' + ui.planId + '|' + ui.dayIdx + '|' + fit.length + '|' + (ui.results[ui.tab] || []).length + '|' + ui.foodResults.length + ui.foodFilter;
     if (key !== ui.lastFit) { ui.lastFit = key; MapView.fit(fit.filter(p => p && p.lat)); }
   }
@@ -911,8 +922,9 @@
       const items = Planner.generateDay(s, stub, di, k, { pace, startTime: t });
       const id = U.id(8), date = ds[di];
       const up = { ['dayPlans/' + id]: { id, date, strategy: k, startTime: t, items, createdAt: Date.now(), createdBy: meId(), picked: !picks[date] } };
+      ui.pieceView = id; // 방금 만든 안의 경로를 지도에 바로 표시
       Store.patch(up);
-      toast('이 날 추천 루트를 만들었어요');
+      toast('이 날 추천 루트를 만들었어요. 지도에 이 날 경로만 보여요');
     },
     dayPieceView(d) { ui.pieceView = ui.pieceView === d.id ? null : d.id; render(); },
     dayPiecePick(d) {

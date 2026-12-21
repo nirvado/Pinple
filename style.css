@@ -171,3 +171,4 @@ body.panel-hidden .panel-toggle::before{content:'◀'}
 .btn.tip{position:relative}
 .btn.tip[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:0;z-index:60;width:max-content;max-width:260px;white-space:pre-line;text-align:left;word-break:break-all;background:#1f2937;color:#fff;font-size:12px;font-weight:400;line-height:1.45;padding:7px 9px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}
 @media (hover:none){.btn.tip[data-tip]:hover::after{display:none}}
+.daytag{transform:translate(-50%,-50%);white-space:nowrap;color:#fff;font-size:12px;font-weight:700;padding:3px 9px;border-radius:12px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none}
