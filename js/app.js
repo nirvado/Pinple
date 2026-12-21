@@ -6,7 +6,7 @@
     tab: localStorage.getItem('tp_tab') || 'trip',
     q: {}, results: {}, busy: {},
     foodBase: null, foodRadius: 900, foodResults: [], foodFilter: 'all',
-    wishFilter: 'all', planId: null, dayIdx: 0, memberFilter: 'all',
+    wishFilter: 'all', foodWho: 'all', planId: null, dayIdx: 0, memberFilter: 'all',
     pace: 0, startTime: '09:30', lastFit: '', pendingRender: false,
     bookings: [], minGoogle: 3.8, minReviews: 300, minGoogleOn: true, minTabelog: 3.4, minTabelogOn: true, socFilter: 'all', socOpen: null, socShowOld: false
   };
@@ -204,9 +204,11 @@
     if (!ui.foodBase && hs[0]) ui.foodBase = hs[0].id;
     backfillPrices();
     const base = S().hotels[ui.foodBase];
-    const cands = placesOf('food');
+    const allCands = placesOf('food');
+    if (ui.foodWho !== 'all' && !members().some(m => m.id === ui.foodWho)) ui.foodWho = 'all';
+    const cands = ui.foodWho === 'all' ? allCands : allCands.filter(p => p.addedBy === ui.foodWho);
     const groups = FOOD.group(cands);
-    const existing = new Set(cands.map(p => p.placeId));
+    const existing = new Set(allCands.map(p => p.placeId));
     const passed = ui.foodResults.filter(passFood);
     const hidden = ui.foodResults.length - passed.length;
     const res = passed.filter(r => ui.foodFilter === 'all' || r.foodMain === ui.foodFilter);
@@ -229,6 +231,8 @@
     </div>
     <div class="card"><b>직접 검색해서 추가</b>${searchBox('food', '식당 이름 검색')}</div>
     <h3>후보 ${cands.length}곳</h3>
+    <div class="chips"><button class="chip ${ui.foodWho === 'all' ? 'on' : ''}" data-action="foodWho" data-v="all">전체 ${allCands.length}</button>
+      ${members().map(m => `<button class="chip ${ui.foodWho === m.id ? 'on' : ''}" data-action="foodWho" data-v="${m.id}">${esc(m.name)} ${allCands.filter(p => p.addedBy === m.id).length}</button>`).join('')}</div>
     ${groups.length ? catBlocks('food', groups.map(g => ({ key: g.key, chip: `${g.icon} ${esc(g.label)}`, count: g.items.length,
       title: `${g.icon} ${esc(g.label)} ${g.parent ? `<span class="small muted">${esc(g.parent)}</span>` : ''}`,
       body: g.items.sort((a, b) => Planner.score(b, S()) - Planner.score(a, S())).map(p => foodItem(p)).join('') })), 'foodCat') : '<div class="empty">아직 후보가 없어요.</div>'}`;
@@ -785,6 +789,7 @@
     savePlace(d) { Store.patch({ [`places/${d.id}/memo`]: $('#p_memo').value.trim(), [`places/${d.id}/durationMin`]: Number($('#p_dur').value) || 60 }); closeModal(); },
     delPlace(d) { if (confirm('삭제할까요? 일정에서도 빠져요.')) Store.set('places/' + d.id, null); },
     wishFilter(d) { ui.wishFilter = d.v; render(); },
+    foodWho(d) { ui.foodWho = d.v; render(); },
 
     generate() {
       ui.pace = +($('#pace')?.value || 0);
