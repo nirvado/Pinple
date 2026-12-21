@@ -187,12 +187,13 @@
   const saveCollapsed = () => localStorage.setItem('tp_collapsed', JSON.stringify([...ui.collapsed]));
   // groups: [{key, title(html), count, body(html)}]
   function catBlocks(tab, groups, filterKey) {
-    let sel = ui[filterKey] || 'all';
-    if (!groups.some(g => g.key === sel)) sel = 'all';
-    const shown = groups.filter(g => sel === 'all' || g.key === sel);
+    // 여러 분류를 골라 선택한 것만 볼 수 있음 (비어 있으면 전체)
+    const sel = (Array.isArray(ui[filterKey]) ? ui[filterKey] : []).filter(k => groups.some(g => g.key === k));
+    const on = k => sel.includes(k);
+    const shown = groups.filter(g => !sel.length || on(g.key));
     const allCollapsed = shown.length && shown.every(g => ui.collapsed.has(tab + ':' + g.key));
-    return `<div class="chips catbar"><button class="chip ${sel === 'all' ? 'on' : ''}" data-action="catSel" data-f="${filterKey}" data-v="all">전체</button>
-      ${groups.map(g => `<button class="chip ${sel === g.key ? 'on' : ''}" data-action="catSel" data-f="${filterKey}" data-v="${esc(g.key)}">${g.chip} ${g.count}</button>`).join('')}
+    return `<div class="chips catbar"><button class="chip ${!sel.length ? 'on' : ''}" data-action="catSel" data-f="${filterKey}" data-v="all">전체</button>
+      ${groups.map(g => `<button class="chip ${on(g.key) ? 'on' : ''}" data-action="catSel" data-f="${filterKey}" data-v="${esc(g.key)}">${g.chip} ${g.count}</button>`).join('')}
       ${groups.length > 1 ? `<button class="chip ghost" data-action="catAll" data-tab="${tab}" data-keys="${esc(shown.map(g => g.key).join('|'))}" data-c="${allCollapsed ? '' : '1'}">${allCollapsed ? '모두 펼치기 ▾' : '모두 접기 ▸'}</button>` : ''}</div>
       ${shown.map(g => { const c = ui.collapsed.has(tab + ':' + g.key); return `<div class="group-title clickable" data-action="catToggle" data-k="${esc(tab + ':' + g.key)}"><span class="caret">${c ? '▸' : '▾'}</span>${g.title} <span class="badge">${g.count}</span></div>
         ${c ? '' : `<div class="list">${g.body}</div>`}`; }).join('')}`;
@@ -659,7 +660,11 @@
   const A = {
     tab(d) { if (document.body.classList.contains('panel-hidden')) setPanel(false); ui.tab = d.tab; localStorage.setItem('tp_tab', ui.tab); $('#panel').scrollTop = 0; render(); setTimeout(() => MapView.invalidate(), 50); },
     closeModal,
-    catSel(d) { ui[d.f] = d.v; render(); },
+    catSel(d) {
+      if (d.v === 'all') ui[d.f] = [];
+      else { const cur = Array.isArray(ui[d.f]) ? ui[d.f] : []; ui[d.f] = cur.includes(d.v) ? cur.filter(k => k !== d.v) : cur.concat(d.v); }
+      render();
+    },
     catToggle(d) { ui.collapsed.has(d.k) ? ui.collapsed.delete(d.k) : ui.collapsed.add(d.k); saveCollapsed(); render(); },
     catAll(d) { d.keys.split('|').filter(Boolean).forEach(k => d.c ? ui.collapsed.add(d.tab + ':' + k) : ui.collapsed.delete(d.tab + ':' + k)); saveCollapsed(); render(); },
     togglePanel() { setPanel(!document.body.classList.contains('panel-hidden')); },
