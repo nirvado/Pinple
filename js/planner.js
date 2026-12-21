@@ -156,14 +156,23 @@ const Planner = (() => {
     const hotel = baseFor(st, date);
     const { inF, outF } = flightsOn(st, date);
     const nm = (f, w) => '✈️ ' + f.airport.name + ' ' + w + (f.no ? ' (' + f.no + ')' : '');
-    const start = inF ? { ...inF.airport, name: nm(inF, '도착'), airport: true } : hotel;
-    const end = outF ? { ...outF.airport, name: nm(outF, '출발'), airport: true } : hotel;
+    // 숙소를 옮기는 날: 전날 숙소에서 체크아웃(기본 11:00)하고 새 숙소로 이어짐
+    const hs = date ? Object.values(st.hotels || {}).filter(h => h.lat) : [];
+    const outH = hs.find(h => h.checkOut === date);
+    const inH = hs.find(h => h.checkIn && h.checkIn <= date && h.checkOut && date < h.checkOut && (!outH || h.id !== outH.id));
+    const moveDay = !!(outH && inH);
+    const coMin = U.parseHm((outH && outH.checkOutTime) || '11:00');
+    const hotelStart = moveDay ? { ...outH, name: outH.name + ' (체크아웃)' } : hotel;
+    const hotelEnd = moveDay ? { ...inH, name: inH.name + ' (체크인)' } : hotel;
+    const start = inF ? { ...inF.airport, name: nm(inF, '도착'), airport: true } : hotelStart;
+    const end = outF ? { ...outF.airport, name: nm(outF, '출발'), airport: true } : hotelEnd;
     let t0 = U.parseHm(startTime || '09:30');
+    if (moveDay && !inF) t0 = Math.max(t0, coMin);
     const ia = inF ? arrOf(inF, date) : null;
     if (ia !== null) t0 = Math.max(t0, ia + 60); // 입국·짐 찾기 1시간
     const od = outF ? hmOf(outF.dep) : null;
     const limit = od !== null ? od - 150 : 21 * 60; // 출국 2시간 30분 전 공항 도착
-    return { hotel, start, end, t0, limit, inF, outF };
+    return { hotel, start, end, t0, limit, inF, outF, moveDay };
   }
   // 예약 날짜가 정해진 곳은 그 날 일정에만 들어가고, 다른 날 추천 후보에서는 빠짐
   const bookedOn = p => (p && p.booking && p.booking.date) || null;
@@ -257,7 +266,7 @@ const Planner = (() => {
     const caps = dlist.map((d, i) => {
       let c = S.pace;
       const fr = frames[i];
-      if (fr.inF || fr.outF) c = Math.min(c, Math.max(0, Math.floor((fr.limit - fr.t0) / 150)));
+      if (fr.inF || fr.outF || fr.moveDay) c = Math.min(c, Math.max(0, Math.floor((fr.limit - fr.t0) / 150)));
       else if (!hasFlights && dlist.length > 2 && (i === 0 || i === dlist.length - 1)) c = Math.max(1, c - 2); // 도착·출발일은 가볍게
       c -= fixedByDay[i].filter(p => !isFood(p)).length + untimedByDay[i].length;
       return Math.max(0, c);
@@ -341,7 +350,7 @@ const Planner = (() => {
     const untimed = all.filter(p => date && bookedOn(p) === date && fixedOf(p, date) === null && !isFood(p) && !otherUsed.has(p.id));
     const fixedIds = new Set(all.filter(p => bookedOn(p)).map(p => p.id));
     let cap = S.pace;
-    if (fr.inF || fr.outF) cap = Math.min(cap, Math.max(0, Math.floor((fr.limit - fr.t0) / 150)));
+    if (fr.inF || fr.outF || fr.moveDay) cap = Math.min(cap, Math.max(0, Math.floor((fr.limit - fr.t0) / 150)));
     cap = Math.max(0, cap - fixed.filter(p => !isFood(p)).length - untimed.length);
     const ctr = fr.start || fr.end || centroid(all);
     const w = S.distW || 0.15;
