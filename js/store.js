@@ -4,7 +4,7 @@
 const Store = (() => {
   let state = null, tripId = null, es = null, mode = 'local', status = '';
   const listeners = [];
-  const COLL = ['members', 'hotels', 'places', 'plans', 'expenses', 'flights', 'tabelog'];
+  const COLL = ['members', 'hotels', 'places', 'plans', 'dayPlans', 'expenses', 'flights', 'tabelog'];
 
   function cfg() {
     let local = {};
@@ -19,7 +19,7 @@ const Store = (() => {
   function empty(id) {
     return {
       id, name: '우리 가족 여행', destination: null, startDate: '', endDate: '', currency: 'KRW',
-      members: {}, hotels: {}, places: {}, plans: {}, expenses: {}, flights: {}, tabelog: {}, finalPlanId: null, ownerId: null,
+      members: {}, hotels: {}, places: {}, plans: {}, dayPlans: {}, expenses: {}, flights: {}, tabelog: {}, finalPlanId: null, ownerId: null,
       createdAt: Date.now()
     };
   }
@@ -34,6 +34,7 @@ const Store = (() => {
       if (!Array.isArray(p.days)) p.days = [];
       p.days.forEach(d => { if (!Array.isArray(d.items)) d.items = []; d.items.forEach(it => { if (!it.memberIds) it.memberIds = []; }); });
     }
+    for (const p of Object.values(s.dayPlans)) { if (!Array.isArray(p.items)) p.items = []; p.items.forEach(it => { if (!it.memberIds) it.memberIds = []; }); }
     for (const x of Object.values(s.expenses)) if (!Array.isArray(x.split)) x.split = [];
     s.id = id;
     return s;

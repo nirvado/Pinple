@@ -2,7 +2,7 @@
 (() => {
   const $ = s => document.querySelector(s);
   const esc = U.esc;
-  const ui = { rOpen: {}, transit: {},
+  const ui = { rOpen: {}, transit: {}, routeMode: 'all', drDate: 0,
     tab: localStorage.getItem('tp_tab') || 'trip',
     q: {}, results: {}, busy: {},
     foodBase: null, foodRadius: 900, foodResults: [], foodFilter: 'all',
@@ -275,11 +275,57 @@
   }
 
   // ---------- 탭 5: 추천 루트 ----------
+  // ---------- 일별 일정 만들기 / 합치기 ----------
+  function pickedPieces(s) {
+    const by = {};
+    Object.values(s.dayPlans).forEach(p => {
+      const c = by[p.date];
+      if (!c || (p.picked && !c.picked) || (p.picked === c.picked && p.createdAt > c.createdAt)) by[p.date] = p;
+    });
+    return by;
+  }
+  function dayModeHtml(s) {
+    const ds = Planner.days(s);
+    const picks = pickedPieces(s);
+    const all = Object.values(s.dayPlans);
+    const ready = placesOf('spot').length;
+    const di = Math.min(+ui.drDate || 0, ds.length - 1);
+    const have = ds.filter(d => d && picks[d]).length;
+    return `<p class="hint">날짜를 골라 그 날만 추천 루트를 만들어요. 마음에 안 들면 같은 날을 다시 만들어 비교하고, 쓸 것을 ✅로 고르세요. 여러 날이 쌓이면 아래에서 하나의 전체 일정으로 합칠 수 있어요. 다른 날에 고른 장소는 자동으로 빠져요.</p>
+    <div class="card">
+      <div class="row"><div class="grow"><label class="f">날짜</label><select id="dr_date">${ds.map((d, i) => `<option value="${i}" ${i === di ? 'selected' : ''}>${U.dayLabel(d, i)}${d && picks[d] ? ' ✅' : ''}</option>`).join('')}</select></div>
+      <div class="grow"><label class="f">스타일</label><select id="dr_k2">${Object.entries(Planner.STRATEGIES).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('')}</select></div></div>
+      <div class="row"><div class="grow"><label class="f">장소 수</label><select id="dr_n2"><option value="0">스타일 기본</option>${[1, 2, 3, 4, 5, 6].map(x => `<option value="${x}">${x}곳</option>`).join('')}</select></div>
+      <div class="grow"><label class="f">출발 시각</label><input type="time" id="dr_t2" value="${esc(ui.startTime || '09:30')}"></div></div>
+      <button class="btn pri wide mt" data-action="dayPieceMake" ${ready ? '' : 'disabled'}>✨ 이 날 추천 루트 만들기</button>
+      ${ready ? '' : '<p class="hint">먼저 <a href="#" data-action="tab" data-tab="wish">가고 싶은 곳</a>을 넣어 주세요.</p>'}
+    </div>
+    ${ds.map((d, i) => {
+      const list = all.filter(p => p.date === d).sort((a, b) => b.createdAt - a.createdAt);
+      if (!list.length) return '';
+      return `<div class="card"><b style="color:${DAY_COLORS[i % 8]}">${U.dayLabel(d, i)}</b>
+        ${list.map(p => {
+          const on = picks[d] && picks[d].id === p.id;
+          const sch = Planner.schedule(s, { startTime: p.startTime }, p, i);
+          const nm = it => it.placeId ? esc(s.places[it.placeId]?.name || '?') : esc(it.free || '자유');
+          return `<div class="rday ${on ? 'open' : ''}" style="border-left-color:${DAY_COLORS[i % 8]}"><div class="row"><b class="grow">${esc(Planner.STRATEGIES[p.strategy]?.name || '추천')} ${on ? '<span class="badge ok">✅ 합치기에 사용</span>' : ''}</b>
+            <span class="small muted">🚶 ${sch.km.toFixed(1)}km</span></div>
+            <div class="small">${p.items.map(nm).join(' → ') || '<span class="muted">비어 있음</span>'}</div>
+            <div class="tools"><button class="btn sm ${ui.pieceView === p.id ? 'on' : ''}" data-action="dayPieceView" data-id="${p.id}">🗺️ 지도에서 경로 보기</button>${on ? '' : `<button class="btn sm pri" data-action="dayPiecePick" data-id="${p.id}">✅ 이 안 쓰기</button>`}<button class="btn sm bad" data-action="dayPieceDel" data-id="${p.id}">삭제</button></div></div>`;
+        }).join('')}</div>`;
+    }).join('')}
+    <div class="card"><b>🧩 일정 합치기</b>
+      <p class="hint">${have ? `${ds.length}일 중 ${have}일이 준비됐어요.${have < ds.length ? ' 없는 날은 "자유 일정"으로 비워 둬요.' : ''} 합친 일정은 전체 일정 목록에 새 안으로 들어가요.` : '일별 일정을 먼저 만들어 주세요.'}</p>
+      <button class="btn pri wide" data-action="dayMerge" ${have ? '' : 'disabled'}>🧩 선택한 일별 일정 합치기</button></div>`;
+  }
+
   function tabRoute() {
     const s = S();
     const plans = Object.values(s.plans).sort((a, b) => (b.id === s.finalPlanId) - (a.id === s.finalPlanId) || Object.keys(b.votes || {}).length - Object.keys(a.votes || {}).length || b.createdAt - a.createdAt);
     const ready = placesOf('spot').length;
-    return `<h2>🧭 추천 루트</h2>
+    const modeBar = `<div class="chips"><button class="chip ${ui.routeMode === 'all' ? 'on' : ''}" data-action="routeMode" data-v="all">📅 전체 일정 만들기</button><button class="chip ${ui.routeMode === 'day' ? 'on' : ''}" data-action="routeMode" data-v="day">🗓️ 일별 일정 만들기</button></div>`;
+    if (ui.routeMode === 'day') return `<h2>🧭 추천 루트</h2>${modeBar}${dayModeHtml(s)}`;
+    return `<h2>🧭 추천 루트</h2>${modeBar}
     <p class="hint">투표 점수와 위치를 보고 날짜별 동선을 자동으로 짜요. 가까운 곳끼리 같은 날로 묶고, 숙소에서 출발해 돌아오는 순서로 정렬한 뒤, 동선 근처 맛집을 점심·카페·저녁에 넣어요. 3가지 안을 만들어 가족 투표로 고르세요. 이동은 걸어서 20분 이내면 도보, 그보다 멀면 지하철 기준이에요 (버스·택시 제외).</p>
     <div class="card">
       <div class="row"><div class="grow"><label class="f">하루 장소 수</label><select id="pace"><option value="0">안마다 다르게 (기본)</option>${[2, 3, 4, 5, 6].map(n => `<option value="${n}" ${ui.pace == n ? 'selected' : ''}>${n}곳</option>`).join('')}</select></div>
@@ -533,7 +579,25 @@
       case 'route': case 'plan': {
         const plan = currentPlan();
         hs.forEach(h => markers.push(hotelMk(h)));
-        if (plan) {
+        if (ui.tab === 'route' && ui.routeMode === 'day') {
+          const ds = Planner.days(s), picks = pickedPieces(s);
+          const vp = s.dayPlans[ui.pieceView];
+          ds.forEach((date, i) => {
+            const pc = vp && vp.date === date ? vp : picks[date];
+            if (!pc || !pc.items.length) return;
+            const sch = Planner.schedule(s, { startTime: pc.startTime }, pc, i);
+            const pts = [sch.start, ...sch.rows.filter(r => r.p).map(r => r.p), sch.endPt].filter(Boolean);
+            lines.push({ points: pts, color: DAY_COLORS[i % 8] });
+            let n = 0;
+            sch.rows.forEach(r => {
+              if (!r.p) return;
+              n++;
+              markers.push({ lat: r.p.lat, lng: r.p.lng, label: String(n), color: r.p.kind === 'food' ? '#ea580c' : DAY_COLORS[i % 8], title: `${U.dayLabel(date, i)} ${U.hm(r.arrive)} ${r.p.name}`, sub: r.it.meal || '', place: r.p, z: 30 });
+              fit.push(r.p);
+            });
+            if (sch.start) fit.push(sch.start); if (sch.endPt) fit.push(sch.endPt);
+          });
+        } else if (plan) {
           plan.days.forEach((d, i) => {
             if (ui.tab === 'plan' && i !== ui.dayIdx) return;
             const sch = Planner.schedule(s, plan, d, i);
@@ -837,6 +901,46 @@
       planEdit(p => { const it = p.days[ui.dayIdx].items; [it[i], it[j]] = [it[j], it[i]]; });
     },
     itemDel(d) { planEdit(p => p.days[ui.dayIdx].items.splice(+d.i, 1)); },
+    routeMode(d) { ui.routeMode = d.v; render(); },
+    dayPieceMake() {
+      const s = S(), ds = Planner.days(s);
+      const di = +$('#dr_date').value, k = $('#dr_k2').value, pace = +$('#dr_n2').value || 0, t = $('#dr_t2').value || '09:30';
+      ui.drDate = di; ui.startTime = t;
+      const picks = pickedPieces(s);
+      const stub = { startTime: t, days: ds.map((d, i) => ({ date: d, items: i !== di && d && picks[d] ? picks[d].items : [] })) };
+      const items = Planner.generateDay(s, stub, di, k, { pace, startTime: t });
+      const id = U.id(8), date = ds[di];
+      const up = { ['dayPlans/' + id]: { id, date, strategy: k, startTime: t, items, createdAt: Date.now(), createdBy: meId(), picked: !picks[date] } };
+      Store.patch(up);
+      toast('이 날 추천 루트를 만들었어요');
+    },
+    dayPieceView(d) { ui.pieceView = ui.pieceView === d.id ? null : d.id; render(); },
+    dayPiecePick(d) {
+      const s = S(), p = s.dayPlans[d.id], up = {};
+      Object.values(s.dayPlans).forEach(x => { if (x.date === p.date) up[`dayPlans/${x.id}/picked`] = x.id === p.id; });
+      Store.patch(up);
+    },
+    dayPieceDel(d) {
+      const s = S(), p = s.dayPlans[d.id], up = { ['dayPlans/' + d.id]: null };
+      const rest = Object.values(s.dayPlans).filter(x => x.date === p.date && x.id !== d.id);
+      if (p.picked && rest.length) up[`dayPlans/${rest.sort((a, b) => b.createdAt - a.createdAt)[0].id}/picked`] = true;
+      Store.patch(up);
+    },
+    dayMerge() {
+      const s = S(), ds = Planner.days(s), picks = pickedPieces(s);
+      const missing = ds.filter(d => !(d && picks[d])).length;
+      if (missing && !confirm(`일별 일정이 없는 ${missing}일은 "자유 일정"으로 비워 둘게요. 합칠까요?`)) return;
+      const id = U.id(8);
+      const days = ds.map(d => {
+        const pc = d && picks[d];
+        return { date: d, hotelId: Planner.hotelFor(s, d)?.id || null, ...(pc ? { startTime: pc.startTime } : {}),
+          items: pc ? JSON.parse(JSON.stringify(pc.items)) : [{ free: '자유 일정', memberIds: [] }] };
+      });
+      const plan = { id, strategy: 'merged', name: '🧩 합친 일정', desc: '일별로 만든 추천 루트를 합친 일정', createdAt: Date.now(), createdBy: meId(), votes: {}, startTime: ui.startTime || '09:30', edited: true, days };
+      Store.set('plans/' + id, plan);
+      ui.planId = id; ui.routeMode = 'all';
+      toast('일별 일정을 합쳐 전체 일정 안을 만들었어요');
+    },
     dayRecommend() {
       const plan = currentPlan(), day = plan.days[ui.dayIdx];
       const n = day.items.filter(it => it.placeId).length;
