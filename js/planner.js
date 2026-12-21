@@ -165,6 +165,8 @@ const Planner = (() => {
     const limit = od !== null ? od - 150 : 21 * 60; // 출국 2시간 30분 전 공항 도착
     return { hotel, start, end, t0, limit, inF, outF };
   }
+  // 예약 날짜가 정해진 곳은 그 날 일정에만 들어가고, 다른 날 추천 후보에서는 빠짐
+  const bookedOn = p => (p && p.booking && p.booking.date) || null;
   const fixedOf = (p, date) => p && p.booking && p.booking.date && p.booking.date === date && p.booking.time ? U.parseHm(p.booking.time) : null;
 
   // 항목 목록의 도착 시각 계산
@@ -224,8 +226,9 @@ const Planner = (() => {
       if (f) { used.add(f.id); items.push({ placeId: f.id, meal: '저녁' }); }
       else if (route.length && !fr.outF && fr.limit >= 19 * 60) items.push({ free: '저녁 (자유식)' });
     }
-    fixedList.slice().sort((a, b) => fixedOf(a, date) - fixedOf(b, date)).forEach(p => {
+    fixedList.slice().sort((a, b) => (fixedOf(a, date) ?? 1e9) - (fixedOf(b, date) ?? 1e9)).forEach(p => {
       const fx = fixedOf(p, date);
+      if (fx === null) { items.splice(items.length, 0, { placeId: p.id, booked: true, ...(isFood(p) ? { meal: '예약' } : {}) }); return; }
       const rows = timeline(st, date, items, startTime).rows;
       let at = rows.findIndex(r => r.arrive + 20 > fx);
       if (at < 0) at = items.length;
@@ -246,8 +249,9 @@ const Planner = (() => {
     const center = centroid(bases.filter(Boolean)) || centroid(all) || { lat: 0, lng: 0 };
 
     // 예약된(시간 고정) 장소는 그 날짜에 미리 배정
-    const fixedByDay = dlist.map(d => all.filter(p => d && fixedOf(p, d) !== null));
-    const fixedIds = new Set(fixedByDay.flat().map(p => p.id));
+    const fixedByDay = dlist.map(d => all.filter(p => d && bookedOn(p) === d && (fixedOf(p, d) !== null || isFood(p))));
+    const untimedByDay = dlist.map(d => all.filter(p => d && bookedOn(p) === d && fixedOf(p, d) === null && !isFood(p)));
+    const fixedIds = new Set(all.filter(p => bookedOn(p)).map(p => p.id)); // 예약 날짜가 있는 곳은 자유 배정에서 제외
     const frames = dlist.map(d => dayFrame(st, d, opts.startTime));
     const hasFlights = Object.keys(st.flights || {}).length > 0;
     const caps = dlist.map((d, i) => {
@@ -255,7 +259,7 @@ const Planner = (() => {
       const fr = frames[i];
       if (fr.inF || fr.outF) c = Math.min(c, Math.max(0, Math.floor((fr.limit - fr.t0) / 150)));
       else if (!hasFlights && dlist.length > 2 && (i === 0 || i === dlist.length - 1)) c = Math.max(1, c - 2); // 도착·출발일은 가볍게
-      c -= fixedByDay[i].filter(p => !isFood(p)).length;
+      c -= fixedByDay[i].filter(p => !isFood(p)).length + untimedByDay[i].length;
       return Math.max(0, c);
     });
     const total = caps.reduce((a, b) => a + b, 0);
@@ -308,6 +312,7 @@ const Planner = (() => {
     });
 
     refine(dayGroups, caps);
+    untimedByDay.forEach((u, di) => dayGroups[di].push(...u));
     const foods = all.filter(isFood).filter(f => f._score >= 0 && !fixedIds.has(f.id)).sort((a, b) => b._score - a._score);
     const used = new Set();
     const planDays = dlist.map((date, di) => {
@@ -332,11 +337,12 @@ const Planner = (() => {
     const otherUsed = new Set(plan.days.flatMap((d, k) => k === di ? [] : d.items.map(it => it.placeId).filter(Boolean)));
     const sc = p => score(p, st);
     const fr = dayFrame(st, date, startTime);
-    const fixed = all.filter(p => date && fixedOf(p, date) !== null && !otherUsed.has(p.id));
-    const fixedIds = new Set(fixed.map(p => p.id));
+    const fixed = all.filter(p => date && bookedOn(p) === date && (fixedOf(p, date) !== null || isFood(p)) && !otherUsed.has(p.id));
+    const untimed = all.filter(p => date && bookedOn(p) === date && fixedOf(p, date) === null && !isFood(p) && !otherUsed.has(p.id));
+    const fixedIds = new Set(all.filter(p => bookedOn(p)).map(p => p.id));
     let cap = S.pace;
     if (fr.inF || fr.outF) cap = Math.min(cap, Math.max(0, Math.floor((fr.limit - fr.t0) / 150)));
-    cap = Math.max(0, cap - fixed.filter(p => !isFood(p)).length);
+    cap = Math.max(0, cap - fixed.filter(p => !isFood(p)).length - untimed.length);
     const ctr = fr.start || fr.end || centroid(all);
     const w = S.distW || 0.15;
     let cands = all.filter(p => !isFood(p) && !otherUsed.has(p.id) && !fixedIds.has(p.id) && (p.mustGo || sc(p) >= S.minScore));
@@ -356,7 +362,7 @@ const Planner = (() => {
     }
     const foods = all.filter(f => isFood(f) && sc(f) >= 0 && !otherUsed.has(f.id) && !fixedIds.has(f.id)).sort((a, b) => sc(b) - sc(a));
     foods.forEach(f => { f._score = sc(f); });
-    const items = buildDay(st, S, fr, date, chosen, foods, new Set(), fixed, startTime);
+    const items = buildDay(st, S, fr, date, chosen.concat(untimed), foods, new Set(), fixed, startTime);
     foods.forEach(f => { delete f._score; });
     return items;
   }
