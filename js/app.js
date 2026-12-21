@@ -331,7 +331,7 @@
           <button class="btn sm bad" data-action="itemDel" ${ctx} data-i="${j}">✕</button></span></div>`;
       }).join('') || '<div class="empty small">이 날은 비어 있어요</div>'}
       ${sch.tooLate ? '<div class="small" style="color:#b91c1c">⚠️ 공항 가는 시간보다 늦어요. 장소를 빼거나 옮겨 주세요.</div>' : ''}
-      <div class="tools"><button class="btn sm" data-action="itemAdd" ${ctx}>+ 장소 추가</button><button class="btn sm" data-action="reoptimize" ${ctx}>🔀 순서 최적화</button>
+      <div class="tools"><button class="btn sm" data-action="itemAdd" ${ctx}>+ 장소 추가</button><button class="btn sm" data-action="reoptimize" ${ctx}>🔀 순서 최적화</button><button class="btn sm pri" data-action="dayRecommend" ${ctx}>✨ 이 날 추천</button>
       <button class="btn sm" data-action="viewDay" ${ctx}>🗓️ 시간표·지도</button><span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div></div>`;
   }
 
@@ -392,7 +392,7 @@
       <div class="row"><span class="time">${U.hm(sch.end)}</span><b>${sch.outF ? '✈️ ' + esc(sch.outF.airport?.name || '공항') + ' 도착' + ((sch.outF.dep || '').length >= 16 || sch.outF.no ? ' (출발 ' + esc([(sch.outF.dep || '').slice(11, 16), sch.outF.no || ''].filter(Boolean).join(' ')) + ')' : '') : '🏨 숙소 도착'}</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div>
       ${sch.tooLate ? `<div class="card" style="background:#fef2f2;margin-top:8px">⚠️ 공항에 ${U.hm(sch.limit)}까지 가야 하는데 늦어요. 장소를 빼거나 다른 날로 옮겨 주세요.</div>` : ''}
     </div>`}
-    <div class="row"><button class="btn" data-action="itemAdd">+ 장소 추가</button><button class="btn" data-action="reoptimize">🔀 이 날 순서 최적화</button>
+    <div class="row"><button class="btn" data-action="itemAdd">+ 장소 추가</button><button class="btn" data-action="reoptimize">🔀 이 날 순서 최적화</button><button class="btn pri" data-action="dayRecommend">✨ 이 날 추천 루트</button>
       <a class="btn" target="_blank" rel="noopener" href="${U.gmapsDirLink(dayPts)}">구글맵 길찾기</a></div>
     <div class="row mt"><button class="btn" data-action="shareText">📋 일정 텍스트 복사 (카톡 붙여넣기용)</button>
       <button class="btn bad" data-action="askClearPlan">🗑️ 일정 비우기</button></div>`;
@@ -832,6 +832,25 @@
       planEdit(p => { const it = p.days[ui.dayIdx].items; [it[i], it[j]] = [it[j], it[i]]; });
     },
     itemDel(d) { planEdit(p => p.days[ui.dayIdx].items.splice(+d.i, 1)); },
+    dayRecommend() {
+      const plan = currentPlan(), day = plan.days[ui.dayIdx];
+      const n = day.items.filter(it => it.placeId).length;
+      showModal(`<h2>✨ ${U.dayLabel(day.date, ui.dayIdx)} 추천 루트</h2>
+        <p class="hint">이 날만 새로 짜요. 이 안의 다른 날에 들어간 곳은 빼고, 그 날 숙소·공항 근처의 투표 높은 곳으로 채워요.${n ? ' 지금 일정은 바뀌어요.' : ''}</p>
+        <label class="f">스타일</label><select id="dr_k">${Object.entries(Planner.STRATEGIES).map(([k, v]) => `<option value="${k}">${esc(v.name)} — ${esc(v.desc)}</option>`).join('')}</select>
+        <div class="row"><div class="grow"><label class="f">장소 수</label><select id="dr_n"><option value="0">스타일 기본</option>${[1, 2, 3, 4, 5, 6].map(x => `<option value="${x}">${x}곳</option>`).join('')}</select></div>
+        <div class="grow"><label class="f">출발 시각</label><input type="time" id="dr_t" value="${esc(day.startTime || plan.startTime || '09:30')}"></div></div>
+        <div class="tools mt"><button class="btn pri" data-action="dayRecommendGo">만들기</button><button class="btn" data-action="closeModal">취소</button></div>`);
+    },
+    dayRecommendGo() {
+      const k = $('#dr_k').value, pace = +$('#dr_n').value || 0, t = $('#dr_t').value || '09:30', di = ui.dayIdx;
+      planEdit(p => {
+        p.days[di].startTime = t;
+        p.days[di].items = Planner.generateDay(S(), p, di, k, { pace, startTime: t });
+      });
+      closeModal();
+      toast('이 날 추천 루트를 새로 만들었어요');
+    },
     reoptimize() {
       planEdit(p => {
         const day = p.days[ui.dayIdx];
