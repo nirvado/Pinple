@@ -96,7 +96,7 @@ const Planner = (() => {
   }
 
   // 숙소에서 출발→돌아오는 순서 최적화
-  function orderRoute(base, pts, endPt) {
+  function orderRoute_(base, pts, endPt) {
     if (pts.length < 2) return pts.slice();
     const start = base || pts[0];
     const fin = endPt === undefined ? base : endPt;
@@ -217,8 +217,9 @@ const Planner = (() => {
   };
 
   // 하루치 항목 만들기: 장소 순서 최적화 + 점심·카페·저녁 + 예약 시간 장소 끼워 넣기
-  function buildDay(st, S, fr, date, group, foods, used, fixedList, startTime) {
+  function buildDay(st, S, fr, date, group, foods, used, fixedList, startTime, keepOrder) {
     const base = fr.start, endPt = fr.end;
+    const orderRoute = keepOrder ? (b, g) => g.slice() : orderRoute_;
     let route, stopAt = -1, stopItem = null;
     if (fr.moveOpt === 'drop') {
       // 체크아웃 → 새 숙소에 짐 맡기기 → 일정 → 새 숙소
@@ -228,7 +229,7 @@ const Planner = (() => {
     } else if (fr.moveOpt === 'stay') {
       // 기존 숙소 근처 → 체크인 시각에 새 숙소로 이동 → 이후 일정
       const nBefore = Math.max(0, Math.min(group.length, Math.round((fr.checkInMin - 30 - fr.t0) / 150)));
-      const sorted = group.slice().sort((a, b) => (U.dist(fr.moveFrom, a) - U.dist(fr.moveTo, a)) - (U.dist(fr.moveFrom, b) - U.dist(fr.moveTo, b)));
+      const sorted = keepOrder ? group.slice() : group.slice().sort((a, b) => (U.dist(fr.moveFrom, a) - U.dist(fr.moveTo, a)) - (U.dist(fr.moveFrom, b) - U.dist(fr.moveTo, b)));
       const morning = orderRoute(base, sorted.slice(0, nBefore), fr.moveTo), after = orderRoute(fr.moveTo, sorted.slice(nBefore), endPt);
       route = morning.concat(after);
       stopAt = morning.length;
@@ -252,6 +253,17 @@ const Planner = (() => {
     if (!items.length) items.push({ free: fr.inF || fr.outF ? '공항 이동' : '자유 일정' });
     items.forEach(it => { it.memberIds = []; });
     return items;
+  }
+
+  // 직접 고른 장소로 하루 일정 만들기 (optimize=false면 고른 순서 그대로)
+  function fromPlaces(st, date, ids, opts = {}) {
+    const startTime = opts.startTime || '09:30';
+    const fr = dayFrame(st, date, startTime);
+    const ps = ids.map(id => st.places[id]).filter(p => p && p.lat && (!p.booking || !p.booking.date || p.booking.date === date));
+    const fixed = ps.filter(p => date && p.booking && p.booking.date === date && (fixedOf(p, date) !== null || isFood(p)));
+    const fixedIds = new Set(fixed.map(p => p.id));
+    const group = ps.filter(p => !fixedIds.has(p.id));
+    return buildDay(st, { pace: 4 }, fr, date, group, [], new Set(), fixed, startTime, opts.optimize === false);
   }
 
   function generate(st, strategyKey, opts = {}) {
@@ -419,5 +431,5 @@ const Planner = (() => {
     return { km, spots, sc };
   }
 
-  return { generate, generateDay, nearbyFoods, schedule, stats, score, days, hotelFor, baseFor, STRATEGIES, isFood, isSnack, orderRoute, dayFrame, flightsOn };
+  return { generate, generateDay, nearbyFoods, schedule, stats, score, days, hotelFor, baseFor, STRATEGIES, isFood, isSnack, orderRoute: orderRoute_, dayFrame, flightsOn, fromPlaces };
 })();

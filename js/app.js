@@ -2,7 +2,7 @@
 (() => {
   const $ = s => document.querySelector(s);
   const esc = U.esc;
-  const ui = { rOpen: {}, transit: {}, routeMode: 'all', drDate: 0,
+  const ui = { rOpen: {}, transit: {}, routeMode: 'all', drDate: 0, manualSel: [], manualOpt: true,
     tab: localStorage.getItem('tp_tab') || 'trip',
     q: {}, results: {}, busy: {},
     foodBase: null, foodRadius: 900, foodResults: [], foodFilter: 'all',
@@ -316,7 +316,15 @@
       ${ready ? '' : '<p class="hint">먼저 <a href="#" data-action="tab" data-tab="wish">가고 싶은 곳</a>을 넣어 주세요.</p>'}
     </div>
     ${ui.pieceView && s.dayPlans[ui.pieceView] ? `<div class="card"><span class="small">지도에 선택한 날만 보여요.</span> <button class="btn sm" data-action="dayPieceView" data-id="${ui.pieceView}">🗺️ 모든 날 함께 보기</button></div>` : ''}
-    ${ds.map(d => moveDayCard(d, 'day')).join('').replace(/id="mv_(opt|cit)_day"/g, (m0, k) => m0)}
+    <div class="card"><b>✍️ 직접 골라 만들기</b>
+      <p class="hint">가고 싶은 곳에서 이 날 갈 곳을 직접 고르면 그 날 일정을 만들어요. 위에서 고른 날짜·출발 시각을 써요.</p>
+      ${placesOf('spot').length ? `<div class="chips" style="flex-wrap:wrap">${placesOf('spot').map(p => {
+        const k = ui.manualSel.indexOf(p.id), bk = p.booking && p.booking.date ? ` 🎫${esc(p.booking.date.slice(5))}` : '';
+        return `<button class="chip ${k >= 0 ? 'on' : ''}" data-action="manualToggle" data-id="${p.id}">${k >= 0 ? (k + 1) + '. ' : ''}${esc(p.name)}${bk}</button>`;
+      }).join('')}</div>` : '<div class="empty small">가고 싶은 곳이 없어요.</div>'}
+      <label class="f" style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="manual_opt" ${ui.manualOpt === false ? '' : 'checked'} data-manualopt="1"> 이동이 짧도록 순서 자동 정리 (끄면 고른 순서대로)</label>
+      <button class="btn pri wide mt" data-action="manualMake" ${ui.manualSel.length ? '' : 'disabled'}>✍️ 고른 ${ui.manualSel.length}곳으로 이 날 일정 만들기</button></div>
+    ${ds.map(d => moveDayCard(d, 'day')).join('')}
     ${ds.map((d, i) => {
       const list = all.filter(p => p.date === d).sort((a, b) => b.createdAt - a.createdAt);
       if (!list.length) return '';
@@ -325,7 +333,7 @@
           const on = picks[d] && picks[d].id === p.id;
           const sch = Planner.schedule(s, { startTime: p.startTime }, p, i);
           const nm = it => it.placeId ? esc(s.places[it.placeId]?.name || '?') : esc(it.free || '자유');
-          return `<div class="rday ${on ? 'open' : ''}" style="border-left-color:${DAY_COLORS[i % 8]}"><div class="row"><b class="grow">${esc(Planner.STRATEGIES[p.strategy]?.name || '추천')} ${on ? '<span class="badge ok">✅ 합치기에 사용</span>' : ''}</b>
+          return `<div class="rday ${on ? 'open' : ''}" style="border-left-color:${DAY_COLORS[i % 8]}"><div class="row"><b class="grow">${p.strategy === 'manual' ? '✍️ 직접 선택' : esc(Planner.STRATEGIES[p.strategy]?.name || '추천')} ${on ? '<span class="badge ok">✅ 합치기에 사용</span>' : ''}</b>
             <span class="small muted">🚶 ${sch.km.toFixed(1)}km</span></div>
             <div class="small">${p.items.map(nm).join(' → ') || '<span class="muted">비어 있음</span>'}</div>
             <div class="tools"><button class="btn sm ${ui.pieceView === p.id ? 'on' : ''}" data-action="dayPieceView" data-id="${p.id}">🗺️ 지도에서 경로 보기</button><button class="btn sm" data-action="dayFoods" data-piece="${p.id}">🍽️ 근처 맛집</button>${on ? '' : `<button class="btn sm pri" data-action="dayPiecePick" data-id="${p.id}">✅ 이 안 쓰기</button>`}<button class="btn sm bad" data-action="dayPieceDel" data-id="${p.id}">삭제</button></div></div>`;
@@ -1021,6 +1029,28 @@
       } else planEdit(p => { p.days[ui.dayIdx].items.splice(at, 0, it); });
       closeModal();
       toast('식사를 일정에 넣었어요');
+    },
+    manualToggle(d) {
+      if ($('#dr_date')) ui.drDate = +$('#dr_date').value;
+      if ($('#dr_t2')) ui.startTime = $('#dr_t2').value;
+      const i = ui.manualSel.indexOf(d.id);
+      if (i >= 0) ui.manualSel.splice(i, 1); else ui.manualSel.push(d.id);
+      render();
+    },
+    manualMake() {
+      const s = S(), ds = Planner.days(s);
+      const di = +$('#dr_date').value, date = ds[di], t = $('#dr_t2').value || '09:30';
+      const optimize = $('#manual_opt').checked;
+      const skipped = ui.manualSel.filter(id => { const b = s.places[id]?.booking; return b && b.date && b.date !== date; });
+      const ids = ui.manualSel.filter(id => !skipped.includes(id));
+      if (!ids.length) return toast('이 날에 넣을 수 있는 곳이 없어요 (다른 날 예약)');
+      ui.drDate = di; ui.startTime = t; ui.manualOpt = optimize;
+      const picks = pickedPieces(s);
+      const items = Planner.fromPlaces(s, date, ids, { startTime: t, optimize });
+      const id = U.id(8);
+      ui.pieceView = id; ui.manualSel = [];
+      Store.patch({ ['dayPlans/' + id]: { id, date, strategy: 'manual', startTime: t, items, createdAt: Date.now(), createdBy: meId(), picked: !picks[date] } });
+      toast(skipped.length ? `직접 고른 곳으로 만들었어요 (다른 날 예약 ${skipped.length}곳은 뺐어요)` : '직접 고른 곳으로 이 날 일정을 만들었어요');
     },
     dayRecommend() {
       const plan = currentPlan(), day = plan.days[ui.dayIdx];
@@ -1748,6 +1778,8 @@
       if (t.dataset.pid) { ui.planId = t.dataset.pid; ui.dayIdx = +t.dataset.di || 0; ui.rOpen[t.dataset.pid + '_' + to] = true; }
       planEdit(p => { const [it] = p.days[ui.dayIdx].items.splice(from, 1); p.days[to].items.push(it); });
       toast(`${to + 1}일차로 옮겼어요`);
+    } else if (t.dataset.manualopt) {
+      ui.manualOpt = t.checked;
     } else if (t.dataset.daystart) {
       planEdit(p => { p.days[+t.dataset.daystart].startTime = t.value; });
     } else if (t.id === 'planSel') { ui.planId = t.value; ui.dayIdx = 0; render(); }
