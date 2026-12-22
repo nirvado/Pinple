@@ -1079,7 +1079,7 @@
       const ps = Object.values(s.places).filter(p => !here.has(p.id)).sort((a, b) => other.has(a.id) - other.has(b.id) || Planner.score(b, s) - Planner.score(a, s));
       showModal(`<h2>${U.dayLabel(pc.date, Planner.days(s).indexOf(pc.date))}에 추가</h2>
         <div class="row"><input class="grow" type="text" id="freeText" placeholder="자유 일정 (예: 호텔 휴식, 쇼핑)"><button class="btn" data-action="pieceAddFree" data-piece="${pc.id}">추가</button></div>
-        <div class="list mt">${ps.map(p => `<div class="item"><div class="body"><div class="name">${p.kind === 'food' ? FOOD.MAINS[p.foodMain]?.icon || '🍴' : '📍'} ${esc(p.name)}</div>
+        <div class="list mt">${ps.map(p => `<div class="item addrow"><div class="body"><div class="name">${p.kind === 'food' ? FOOD.MAINS[p.foodMain]?.icon || '🍴' : '📍'} ${esc(p.name)}</div>
           <div class="meta">점수 ${Planner.score(p, s)} ${other.has(p.id) ? '· <span class="badge">다른 날 일정에 있음</span>' : ''}${p.booking && p.booking.date && p.booking.date !== pc.date ? ' · <span class="badge warn">' + esc(p.booking.date) + ' 예약</span>' : ''}</div></div>
           ${p.kind === 'food' ? `<select class="btn sm" id="meal_${p.id}"><option value="">식사구분</option><option>아침</option><option>점심</option><option>카페</option><option>저녁</option></select>` : ''}
           <button class="btn sm pri" data-action="pieceAddTo" data-piece="${pc.id}" data-id="${p.id}">추가</button></div>`).join('') || '<div class="empty">장소 후보가 없어요</div>'}</div>
@@ -1155,7 +1155,7 @@
       const ps = Object.values(S().places).sort((a, b) => used.has(a.id) - used.has(b.id) || Planner.score(b, S()) - Planner.score(a, S()));
       showModal(`<h2>${U.dayLabel(plan.days[ui.dayIdx].date, ui.dayIdx)}에 추가</h2>
         <div class="row"><input class="grow" type="text" id="freeText" placeholder="자유 일정 (예: 호텔 휴식, 쇼핑)"><button class="btn" data-action="addFree">추가</button></div>
-        <div class="list mt">${ps.map(p => `<div class="item"><div class="body"><div class="name">${p.kind === 'food' ? FOOD.MAINS[p.foodMain]?.icon || '🍴' : '📍'} ${esc(p.name)}</div>
+        <div class="list mt">${ps.map(p => `<div class="item addrow"><div class="body"><div class="name">${p.kind === 'food' ? FOOD.MAINS[p.foodMain]?.icon || '🍴' : '📍'} ${esc(p.name)}</div>
           <div class="meta">점수 ${Planner.score(p, S())} ${used.has(p.id) ? '· <span class="badge">다른 일정에 있음</span>' : ''}</div></div>
           ${p.kind === 'food' ? `<select class="btn sm" id="meal_${p.id}"><option value="">식사구분</option><option>아침</option><option>점심</option><option>카페</option><option>저녁</option></select>` : ''}
           <button class="btn sm pri" data-action="addToDay" data-id="${p.id}">추가</button></div>`).join('') || '<div class="empty">장소 후보가 없어요</div>'}</div>
