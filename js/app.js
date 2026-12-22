@@ -328,7 +328,7 @@
           return `<div class="rday ${on ? 'open' : ''}" style="border-left-color:${DAY_COLORS[i % 8]}"><div class="row"><b class="grow">${esc(Planner.STRATEGIES[p.strategy]?.name || '추천')} ${on ? '<span class="badge ok">✅ 합치기에 사용</span>' : ''}</b>
             <span class="small muted">🚶 ${sch.km.toFixed(1)}km</span></div>
             <div class="small">${p.items.map(nm).join(' → ') || '<span class="muted">비어 있음</span>'}</div>
-            <div class="tools"><button class="btn sm ${ui.pieceView === p.id ? 'on' : ''}" data-action="dayPieceView" data-id="${p.id}">🗺️ 지도에서 경로 보기</button>${on ? '' : `<button class="btn sm pri" data-action="dayPiecePick" data-id="${p.id}">✅ 이 안 쓰기</button>`}<button class="btn sm bad" data-action="dayPieceDel" data-id="${p.id}">삭제</button></div></div>`;
+            <div class="tools"><button class="btn sm ${ui.pieceView === p.id ? 'on' : ''}" data-action="dayPieceView" data-id="${p.id}">🗺️ 지도에서 경로 보기</button><button class="btn sm" data-action="dayFoods" data-piece="${p.id}">🍽️ 근처 맛집</button>${on ? '' : `<button class="btn sm pri" data-action="dayPiecePick" data-id="${p.id}">✅ 이 안 쓰기</button>`}<button class="btn sm bad" data-action="dayPieceDel" data-id="${p.id}">삭제</button></div></div>`;
         }).join('')}</div>`;
     }).join('')}
     <div class="card"><b>🧩 일정 합치기</b>
@@ -399,7 +399,7 @@
           <button class="btn sm bad" data-action="itemDel" ${ctx} data-i="${j}">✕</button></span></div>`;
       }).join('') || '<div class="empty small">이 날은 비어 있어요</div>'}
       ${sch.tooLate ? '<div class="small" style="color:#b91c1c">⚠️ 공항 가는 시간보다 늦어요. 장소를 빼거나 옮겨 주세요.</div>' : ''}
-      <div class="tools"><button class="btn sm" data-action="itemAdd" ${ctx}>+ 장소 추가</button><button class="btn sm" data-action="reoptimize" ${ctx}>🔀 순서 최적화</button><button class="btn sm pri" data-action="dayRecommend" ${ctx}>✨ 이 날 추천</button>
+      <div class="tools"><button class="btn sm" data-action="itemAdd" ${ctx}>+ 장소 추가</button><button class="btn sm" data-action="reoptimize" ${ctx}>🔀 순서 최적화</button><button class="btn sm pri" data-action="dayRecommend" ${ctx}>✨ 이 날 추천</button><button class="btn sm" data-action="dayFoods" ${ctx}>🍽️ 근처 맛집</button>
       <button class="btn sm" data-action="viewDay" ${ctx}>🗓️ 시간표·지도</button><span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div></div>`;
   }
 
@@ -461,7 +461,7 @@
       <div class="row"><span class="time">${U.hm(sch.end)}</span><b>${sch.outF ? '✈️ ' + esc(sch.outF.airport?.name || '공항') + ' 도착' + ((sch.outF.dep || '').length >= 16 || sch.outF.no ? ' (출발 ' + esc([(sch.outF.dep || '').slice(11, 16), sch.outF.no || ''].filter(Boolean).join(' ')) + ')' : '') : '🏨 숙소 도착'}</b> <span class="small muted right">하루 이동 ${sch.km.toFixed(1)}km · ${legSum(sch)}</span></div>
       ${sch.tooLate ? `<div class="card" style="background:#fef2f2;margin-top:8px">⚠️ 공항에 ${U.hm(sch.limit)}까지 가야 하는데 늦어요. 장소를 빼거나 다른 날로 옮겨 주세요.</div>` : ''}
     </div>`}
-    <div class="row"><button class="btn" data-action="itemAdd">+ 장소 추가</button><button class="btn" data-action="reoptimize">🔀 이 날 순서 최적화</button><button class="btn pri" data-action="dayRecommend">✨ 이 날 추천 루트</button>
+    <div class="row"><button class="btn" data-action="itemAdd">+ 장소 추가</button><button class="btn" data-action="reoptimize">🔀 이 날 순서 최적화</button><button class="btn pri" data-action="dayRecommend">✨ 이 날 추천 루트</button><button class="btn" data-action="dayFoods">🍽️ 경로 근처 맛집</button>
       <a class="btn" target="_blank" rel="noopener" href="${U.gmapsDirLink(dayPts)}">구글맵 길찾기</a></div>
     <div class="row mt"><button class="btn" data-action="shareText">📋 일정 텍스트 복사 (카톡 붙여넣기용)</button>
       <button class="btn bad" data-action="askClearPlan">🗑️ 일정 비우기</button></div>`;
@@ -559,6 +559,12 @@
       ${x.id ? `<button class="btn bad" data-action="delExp" data-id="${x.id}">삭제</button><button class="btn" data-action="closeModal">취소</button>` : ''}</div>`;
   }
 
+  // 경로 근처 맛집 마커 (누르면 팝업)
+  function foodTipMk(x) {
+    const p = x.p;
+    return { lat: p.lat, lng: p.lng, label: FOOD.MAINS[p.foodMain]?.icon || '🍴', color: '#fb923c', title: '🍽️ ' + p.name, sub: `${x.near}에서 ${x.m}m${p.rating ? ' · ⭐' + p.rating : ''}`, place: p, z: 10 };
+  }
+
   // ---------- 지도 ----------
   function drawMap() {
     const s = S();
@@ -615,6 +621,7 @@
               fit.push(r.p);
             });
             if (sch.start) fit.push(sch.start); if (sch.endPt) fit.push(sch.endPt);
+            if (vp) Planner.nearbyFoods(s, { startTime: pc.startTime }, pc, 6).forEach(x => markers.push(foodTipMk(x)));
           });
         } else if (plan) {
           plan.days.forEach((d, i) => {
@@ -631,6 +638,7 @@
               fit.push(r.p);
             });
             if (sch.start) fit.push(sch.start); if (sch.endPt) fit.push(sch.endPt);
+            if (ui.tab === 'plan') Planner.nearbyFoods(s, plan, d, 6).forEach(x => markers.push(foodTipMk(x)));
           });
         }
         break;
@@ -990,6 +998,29 @@
         Store.patch({ ['dayPlans/' + id]: { id, date: d.date, strategy: 'votes', startTime: t, items, createdAt: Date.now(), createdBy: meId(), picked: true }, ...Object.fromEntries(Object.values(S().dayPlans).filter(x => x.date === d.date && x.picked).map(x => [`dayPlans/${x.id}/picked`, false])) });
       }
       toast(opt === 'stay' ? '짐 맡기고 다니다가 체크인 시각에 이동하도록 다시 짰어요' : '새 숙소에 먼저 짐 맡기고 바로 일정이 이어지도록 다시 짰어요');
+    },
+    dayFoods(d) {
+      const s = S();
+      let day, plan, label, ctx;
+      if (d.piece) { day = s.dayPlans[d.piece]; plan = { startTime: day.startTime }; ctx = 'piece'; label = U.dayLabel(day.date, Planner.days(s).indexOf(day.date)); }
+      else { plan = currentPlan(); day = plan.days[ui.dayIdx]; ctx = 'plan'; label = U.dayLabel(day.date, ui.dayIdx); }
+      const list = Planner.nearbyFoods(s, plan, day, 8);
+      showModal(`<h2>🍽️ ${label} 경로 근처 맛집</h2>
+        <p class="hint">식사는 추천 경로에 넣지 않았어요. 동선에서 가까운(1km 안) 맛집 후보예요. 마음에 들면 해당 위치에 식사로 넣을 수 있어요.</p>
+        ${list.length ? list.map(x => `<div class="item"><div class="body"><div class="name">${FOOD.MAINS[x.p.foodMain]?.icon || '🍴'} ${esc(x.p.name)}</div>
+          <div class="meta">${x.p.rating ? '⭐' + x.p.rating + ' · ' : ''}${esc(x.near)}에서 ${x.m}m · 점수 ${x.score} ${x.p.foodSub ? '· ' + esc(x.p.foodSub) : ''}</div>
+          <div class="tools"><button class="btn sm pri" data-action="addMeal" data-ctx="${ctx}" data-piece="${d.piece || ''}" data-id="${x.p.id}" data-at="${x.at}" data-meal="${x.meal}">${x.meal}으로 넣기</button>${placeLinks(x.p)}</div></div></div>`).join('') : '<div class="empty">경로 1km 안에 맛집 후보가 없어요. 맛집 탭에서 근처 맛집을 먼저 후보에 담아 보세요.</div>'}
+        <div class="actions"><button class="btn" data-action="closeModal">닫기</button></div>`);
+    },
+    addMeal(d) {
+      const it = { placeId: d.id, meal: d.meal, memberIds: [] }, at = +d.at;
+      if (d.ctx === 'piece') {
+        const items = JSON.parse(JSON.stringify(S().dayPlans[d.piece].items));
+        items.splice(at, 0, it);
+        Store.set(`dayPlans/${d.piece}/items`, items);
+      } else planEdit(p => { p.days[ui.dayIdx].items.splice(at, 0, it); });
+      closeModal();
+      toast('식사를 일정에 넣었어요');
     },
     dayRecommend() {
       const plan = currentPlan(), day = plan.days[ui.dayIdx];

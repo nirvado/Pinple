@@ -235,30 +235,12 @@ const Planner = (() => {
       stopItem = { free: '🏨 ' + fr.moveTo.name + '으로 이동·체크인 (짐 찾기)', hotelId: fr.moveTo.id, hotelStop: 'checkin', notBefore: U.hm(fr.checkInMin), stay: 20 };
     } else route = orderRoute(base, group, endPt);
     const items = [];
-    let lunchAt = route.length === 1 ? 1 : Math.ceil(route.length / 2);
-    if (fr.moveOpt === 'drop') lunchAt = Math.min(route.length, 1); // 11시에 시작하므로 점심은 첫 장소 뒤
-    else if (fr.moveOpt === 'stay' && stopAt >= 1) lunchAt = stopAt; // 체크인 이동 전에 점심
-    const addLunch = (prev, next) => {
-      const f = prev ? pickFood(foods, used, prev, next || prev, false, S.scoreW) : null;
-      if (f) { used.add(f.id); items.push({ placeId: f.id, meal: '점심' }); }
-      else items.push({ free: '점심 (자유식)' });
-      const c = prev ? pickFood(foods, used, f || prev, next || prev, true, S.scoreW) : null;
-      if (c && S.pace >= 3) { used.add(c.id); items.push({ placeId: c.id, meal: '카페' }); }
-    };
-    const lunchOk = fr.t0 < 14 * 60 && fr.limit > 12 * 60;
+    // 식사는 추천 경로에 넣지 않음 (동선이 꼬임). 대신 경로 근처 맛집을 nearbyFoods()로 팝업에 보여 줌
     route.forEach((p, i) => {
-      if (i === lunchAt && lunchOk) addLunch(route[i - 1] || base, p);
       if (i === stopAt && stopItem) items.push({ ...stopItem });
       items.push({ placeId: p.id });
     });
-    if (route.length && lunchAt === route.length && lunchOk) addLunch(route[route.length - 1], endPt);
     if (stopItem && stopAt >= route.length) items.push({ ...stopItem });
-    const last = route[route.length - 1] || base;
-    if (last) {
-      const f = fr.outF || fr.limit < 19 * 60 ? null : pickFood(foods, used, last, endPt, false, S.scoreW);
-      if (f) { used.add(f.id); items.push({ placeId: f.id, meal: '저녁' }); }
-      else if (route.length && !fr.outF && fr.limit >= 19 * 60) items.push({ free: '저녁 (자유식)' });
-    }
     fixedList.slice().sort((a, b) => (fixedOf(a, date) ?? 1e9) - (fixedOf(b, date) ?? 1e9)).forEach(p => {
       const fx = fixedOf(p, date);
       if (fx === null) { items.splice(items.length, 0, { placeId: p.id, booked: true, ...(isFood(p) ? { meal: '예약' } : {}) }); return; }
@@ -400,6 +382,29 @@ const Planner = (() => {
     return items;
   }
 
+  // 그 날 경로 근처의 맛집 후보 (식사는 추천 경로에 넣지 않고 팝업으로 보여 줌)
+  // day: { date, items, startTime? }. 반환: [{ p, m(경로에서 가장 가까운 거리 m), near(가까운 지점 이름), at(넣을 위치=항목 번호), meal }]
+  function nearbyFoods(st, plan, day, limit = 6) {
+    const sch = timeline(st, day.date, day.items, day.startTime || plan.startTime || '09:30');
+    const stops = [];
+    if (sch.start && sch.start.lat) stops.push({ pt: sch.start, at: 0, name: sch.start.name, t: sch.t0 });
+    sch.rows.forEach(r => { if (r.pos) stops.push({ pt: r.pos, at: r.i + 1, name: r.pos.name, t: r.leave }); });
+    if (sch.endPt && sch.endPt.lat) stops.push({ pt: sch.endPt, at: day.items.length, name: sch.endPt.name, t: sch.end });
+    const inDay = new Set(day.items.map(it => it.placeId).filter(Boolean));
+    const out = [];
+    Object.values(st.places).filter(f => isFood(f) && f.lat && !inDay.has(f.id)).forEach(f => {
+      const sc = score(f, st);
+      if (sc < 0) return;
+      let best = null;
+      stops.forEach(sp => { const d = U.dist(sp.pt, f); if (!best || d < best.d) best = { d, sp }; });
+      if (!best || best.d > 1.0) return;
+      const t = best.sp.t;
+      out.push({ p: f, m: Math.round(best.d * 1000), km: best.d, near: best.sp.name, at: best.sp.at, score: sc, snack: isSnack(f), meal: isSnack(f) ? '카페' : t < 15 * 60 ? '점심' : '저녁' });
+    });
+    out.sort((a, b) => (a.km - 0.25 * a.score) - (b.km - 0.25 * b.score));
+    return out.slice(0, limit);
+  }
+
   // 일정표 시간 계산
   function schedule(st, plan, day, di) {
     return timeline(st, day.date, day.items, day.startTime || plan.startTime || '09:30');
@@ -414,5 +419,5 @@ const Planner = (() => {
     return { km, spots, sc };
   }
 
-  return { generate, generateDay, schedule, stats, score, days, hotelFor, baseFor, STRATEGIES, isFood, isSnack, orderRoute, dayFrame, flightsOn };
+  return { generate, generateDay, nearbyFoods, schedule, stats, score, days, hotelFor, baseFor, STRATEGIES, isFood, isSnack, orderRoute, dayFrame, flightsOn };
 })();
