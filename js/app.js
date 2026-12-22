@@ -1077,9 +1077,11 @@
       const here = new Set(pc.items.map(it => it.placeId).filter(Boolean));
       const other = new Set(Object.values(pickedPieces(s)).filter(x => x.id !== pc.id).flatMap(x => x.items.map(it => it.placeId).filter(Boolean)));
       const ps = Object.values(s.places).filter(p => !here.has(p.id)).sort((a, b) => other.has(a.id) - other.has(b.id) || Planner.score(b, s) - Planner.score(a, s));
+      ui.addCtx = { ctx: 'piece', piece: pc.id };
       showModal(`<h2>${U.dayLabel(pc.date, Planner.days(s).indexOf(pc.date))}에 추가</h2>
         <div class="row"><input class="grow" type="text" id="freeText" placeholder="자유 일정 (예: 호텔 휴식, 쇼핑)"><button class="btn" data-action="pieceAddFree" data-piece="${pc.id}">추가</button></div>
-        <div class="list mt">${ps.map(p => `<div class="item addrow"><div class="body"><div class="name">${p.kind === 'food' ? FOOD.MAINS[p.foodMain]?.icon || '🍴' : '📍'} ${esc(p.name)}</div>
+        <div class="row mt"><input class="grow" type="text" id="addq" placeholder="🔎 호텔·공항·역 등 장소 검색" data-enter="addSearch"><button class="btn" data-action="addSearch">검색</button></div><div id="addres" class="list"></div>
+                <div class="list mt">${ps.map(p => `<div class="item addrow"><div class="body"><div class="name">${p.kind === 'food' ? FOOD.MAINS[p.foodMain]?.icon || '🍴' : '📍'} ${esc(p.name)}</div>
           <div class="meta">점수 ${Planner.score(p, s)} ${other.has(p.id) ? '· <span class="badge">다른 날 일정에 있음</span>' : ''}${p.booking && p.booking.date && p.booking.date !== pc.date ? ' · <span class="badge warn">' + esc(p.booking.date) + ' 예약</span>' : ''}</div></div>
           ${p.kind === 'food' ? `<select class="btn sm" id="meal_${p.id}"><option value="">식사구분</option><option>아침</option><option>점심</option><option>카페</option><option>저녁</option></select>` : ''}
           <button class="btn sm pri" data-action="pieceAddTo" data-piece="${pc.id}" data-id="${p.id}">추가</button></div>`).join('') || '<div class="empty">장소 후보가 없어요</div>'}</div>
@@ -1101,6 +1103,37 @@
       items.push({ free: t, memberIds: [] });
       Store.set(`dayPlans/${d.piece}/items`, items);
       closeModal();
+    },
+    async addSearch() {
+      const q = $('#addq')?.value.trim(), box = $('#addres');
+      if (!q || !box) return;
+      box.innerHTML = '<div class="empty small">검색 중…</div>';
+      try {
+        const s = S(), near = s.destination || Object.values(s.hotels)[0] || MapView.center();
+        ui.addResults = await MapView.search(q, near);
+      } catch (e) { console.warn(e); ui.addResults = []; box.innerHTML = '<div class="empty small">검색에 실패했어요. 잠시 후 다시 해 주세요.</div>'; return; }
+      box.innerHTML = ui.addResults.length ? ui.addResults.map((r, i) => `<div class="item addrow"><div class="body"><div class="name">🔎 ${esc(r.name)}</div><div class="meta">${esc((r.address || '').slice(0, 60))}${r.rating ? ' · ⭐' + r.rating : ''}</div></div>
+        <button class="btn sm pri" data-action="addFound" data-i="${i}">일정에 추가</button></div>`).join('') : '<div class="empty small">검색 결과가 없어요.</div>';
+    },
+    addFound(d) {
+      const r = (ui.addResults || [])[+d.i], c = ui.addCtx || { ctx: 'plan' };
+      if (!r) return;
+      const s = S();
+      let pl = r.placeId && Object.values(s.places).find(p => p.placeId === r.placeId);
+      if (!pl) {
+        pl = { id: U.id(8), kind: 'stop', name: r.name, address: r.address || '', lat: r.lat, lng: r.lng, placeId: r.placeId || '', types: (r.types || []).slice(0, 6), addedBy: meId() || '', createdAt: Date.now(), votes: {} };
+        if (r.rating) pl.rating = r.rating;
+        Store.set('places/' + pl.id, pl);
+      }
+      const it = { placeId: pl.id, memberIds: [] };
+      if (c.ctx === 'piece') {
+        const pc = S().dayPlans[c.piece];
+        if (!pc) return;
+        const items = JSON.parse(JSON.stringify(pc.items));
+        items.push(it);
+        Store.set(`dayPlans/${c.piece}/items`, items);
+      } else planEdit(p => p.days[ui.dayIdx].items.push(it));
+      toast(`${r.name}을(를) 일정에 추가했어요`);
     },
     dayRecommend() {
       const plan = currentPlan(), day = plan.days[ui.dayIdx];
@@ -1153,9 +1186,11 @@
       const plan = currentPlan();
       const used = new Set(plan.days.flatMap(d => d.items.map(it => it.placeId)));
       const ps = Object.values(S().places).sort((a, b) => used.has(a.id) - used.has(b.id) || Planner.score(b, S()) - Planner.score(a, S()));
+      ui.addCtx = { ctx: 'plan' };
       showModal(`<h2>${U.dayLabel(plan.days[ui.dayIdx].date, ui.dayIdx)}에 추가</h2>
         <div class="row"><input class="grow" type="text" id="freeText" placeholder="자유 일정 (예: 호텔 휴식, 쇼핑)"><button class="btn" data-action="addFree">추가</button></div>
-        <div class="list mt">${ps.map(p => `<div class="item addrow"><div class="body"><div class="name">${p.kind === 'food' ? FOOD.MAINS[p.foodMain]?.icon || '🍴' : '📍'} ${esc(p.name)}</div>
+        <div class="row mt"><input class="grow" type="text" id="addq" placeholder="🔎 호텔·공항·역 등 장소 검색" data-enter="addSearch"><button class="btn" data-action="addSearch">검색</button></div><div id="addres" class="list"></div>
+                <div class="list mt">${ps.map(p => `<div class="item addrow"><div class="body"><div class="name">${p.kind === 'food' ? FOOD.MAINS[p.foodMain]?.icon || '🍴' : '📍'} ${esc(p.name)}</div>
           <div class="meta">점수 ${Planner.score(p, S())} ${used.has(p.id) ? '· <span class="badge">다른 일정에 있음</span>' : ''}</div></div>
           ${p.kind === 'food' ? `<select class="btn sm" id="meal_${p.id}"><option value="">식사구분</option><option>아침</option><option>점심</option><option>카페</option><option>저녁</option></select>` : ''}
           <button class="btn sm pri" data-action="addToDay" data-id="${p.id}">추가</button></div>`).join('') || '<div class="empty">장소 후보가 없어요</div>'}</div>
