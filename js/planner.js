@@ -270,7 +270,7 @@ const Planner = (() => {
     const S = { ...STRATEGIES[strategyKey] };
     if (opts.pace) S.pace = opts.pace;
     const dlist = days(st);
-    const all = Object.values(st.places).filter(p => p.lat);
+    const all = Object.values(st.places).filter(p => p.lat && p.kind !== 'stop'); // stop = 검색해서 직접 넣은 곳(자동 추천 후보 아님)
     all.forEach(p => { p._score = score(p, st); p._must = p.mustGo ? 1 : 0; });
     const bases = dlist.map(d => baseFor(st, d));
     const center = centroid(bases.filter(Boolean)) || centroid(all) || { lat: 0, lng: 0 };
@@ -360,7 +360,7 @@ const Planner = (() => {
     if (opts.pace) S.pace = opts.pace;
     const day = plan.days[di], date = day.date;
     const startTime = opts.startTime || day.startTime || plan.startTime;
-    const all = Object.values(st.places).filter(p => p.lat);
+    const all = Object.values(st.places).filter(p => p.lat && p.kind !== 'stop'); // stop = 검색해서 직접 넣은 곳(자동 추천 후보 아님)
     const otherUsed = new Set(plan.days.flatMap((d, k) => k === di ? [] : d.items.map(it => it.placeId).filter(Boolean)));
     const sc = p => score(p, st);
     const fr = dayFrame(st, date, startTime);
